@@ -1,0 +1,19 @@
+{
+  "name": "lecpage-qr-sync",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "교재(PDF/PPTX/DOCX/HWP/HWPX) → 참여형 강의 사이트 + QR 실시간 발표 동기화",
+  "scripts": {
+    "start": "node server/server.mjs",
+    "start:lan": "node server/server.mjs --port 8787",
+    "test": "node tests/relay.test.mjs && node tests/parsers.test.mjs",
+    "test:e2e": "python3 tests/e2e.py"
+  },
+  "dependencies": {
+    "jszip": "^3.10.1",
+    "pdfjs-dist": "^4.8.69",
+    "qrcode-generator": "^1.4.4",
+    "ws": "^8.18.0"
+  }
+}

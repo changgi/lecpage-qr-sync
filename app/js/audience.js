@@ -1,0 +1,230 @@
+// audience.js — the phone view: follows the presenter, answers, asks.
+import { $, toast } from './util.js';
+import { resolveRelay, Sync } from './sync.js';
+import { renderSlide } from './render.js';
+
+const params = new URLSearchParams(location.search);
+const room = (params.get('r') || params.get('room') || '').toUpperCase();
+const relay = resolveRelay(params.get('relay'));
+
+const state = {
+  deck: null,
+  page: 0,
+  presenterPage: 0,
+  mode: 'sync',
+  sync: null,
+  checked: new Set(),
+  myName: sessionStorage.getItem('lecpage.name') || '',
+  quizChoice: null,
+  fetchTries: 0,
+};
+
+const stage = $('#stage');
+
+/* ---------------------------------------------------------------- deck */
+async function fetchDeck() {
+  if (!relay) {
+    $('#stage').innerHTML = `<div class="waiting">릴레이 주소가 없어 교재를 받을 수 없습니다.<br />발표자에게 QR을 다시 요청해 주세요.</div>`;
+    return;
+  }
+  for (let attempt = 0; attempt < 40; attempt++) {
+    try {
+      const res = await fetch(`${relay}/api/rooms/${room}/deck`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        state.deck = data.deck;
+        document.title = `${data.deck.title} — 참여`;
+        $('#deckTitle').textContent = data.deck.title;
+        state.page = Math.min(state.page, data.deck.slides.length - 1);
+        render();
+        return;
+      }
+    } catch {
+      /* retry */
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  $('#stage').innerHTML = `<div class="waiting">교재를 받지 못했습니다.<br />발표자가 <b>발표 시작</b>을 눌렀는지 확인해 주세요.</div>`;
+}
+
+/* ---------------------------------------------------------------- render */
+function render() {
+  if (!state.deck) return;
+  const slide = state.deck.slides[state.page];
+  stage.innerHTML = '';
+  stage.appendChild(renderSlide(slide, state.deck, { audience: true }));
+  $('#slideTitle').textContent = slide.title || '';
+  $('#pagePill').textContent = `${state.page + 1} / ${state.deck.slides.length}`;
+  $('#roomLabel').textContent = room;
+
+  const btn = $('#checkBtn');
+  const isChecked = state.checked.has(slide.id);
+  btn.classList.toggle('is-on', isChecked);
+  btn.textContent = isChecked ? '✓ 따라왔어요 (완료)' : '✓ 이 장 따라왔어요';
+
+  renderQuiz(slide);
+  updateFollowPill();
+}
+
+function updateFollowPill() {
+  const pill = $('#followPill');
+  if (state.mode === 'free') {
+    pill.textContent = state.page === state.presenterPage ? '자유 열람' : '자유 열람 · 발표자와 다름';
+    pill.classList.remove('is-follow');
+  } else {
+    pill.textContent = '발표자와 같은 화면';
+    pill.classList.add('is-follow');
+  }
+}
+
+function renderQuiz(slide) {
+  const slot = $('#quizSlot');
+  slot.innerHTML = '';
+  if (slide.kind !== 'quiz' || !slide.quiz) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'panel panel--pad quiz-panel';
+  wrap.innerHTML = `<p class="eyebrow" style="margin-bottom:8px">답 고르기</p>
+    <p class="muted" style="font-size:12.5px;margin:0 0 10px">맞다고 생각하는 항목을 눌러 주세요 · 발표자 화면에 바로 집계됩니다</p>`;
+  slide.quiz.options.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.className = `quiz-option${state.quizChoice === i ? ' is-picked' : ''}`;
+    btn.innerHTML = `<span class="quiz-option__key">${String.fromCharCode(65 + i)}</span><span>${escape(opt)}</span>`;
+    btn.addEventListener('click', () => {
+      if (state.quizChoice !== null) return;
+      state.quizChoice = i;
+      state.sync?.send({ t: 'quiz', slide: slide.id, choice: String(i) });
+      renderQuiz(slide);
+      toast('답을 보냈습니다', 'ok');
+    });
+    wrap.appendChild(btn);
+  });
+  slot.appendChild(wrap);
+}
+
+function escape(text = '') {
+  return String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+/* ---------------------------------------------------------------- sync */
+function onMessage(msg) {
+  if (msg.t === 'state') {
+    state.presenterPage = msg.page;
+    state.mode = msg.mode;
+    if (msg.mode !== 'free' && msg.page !== state.page) {
+      state.page = Math.min(msg.page, (state.deck?.slides.length || 1) - 1);
+      state.quizChoice = null;
+      render();
+    } else {
+      updateFollowPill();
+    }
+    if (typeof msg.audience === 'number') $('.aud-head').dataset.audience = msg.audience;
+    return;
+  }
+  if (msg.t === 'say') {
+    toast(msg.text);
+  }
+}
+
+function movePage(delta) {
+  if (!state.deck) return;
+  state.page = Math.max(0, Math.min(state.deck.slides.length - 1, state.page + delta));
+  state.quizChoice = null;
+  render();
+  if (state.mode === 'sync' && state.page !== state.presenterPage) {
+    toast('발표자 화면과 다릅니다 · 따라가려면 아래 버튼', 'info');
+  }
+}
+
+/* ---------------------------------------------------------------- question sheet */
+function openQuestionSheet() {
+  const host = $('#sheetHost');
+  host.innerHTML = `
+    <div class="q-sheet">
+      <div class="q-sheet__card">
+        <p class="eyebrow" style="margin:0">질문 보내기</p>
+        <input class="input" id="qName" placeholder="이름 (선택)" value="${escape(state.myName)}" />
+        <textarea id="qText" placeholder="궁금한 점을 적어 주세요. 발표자 화면에 바로 뜹니다."></textarea>
+        <div class="aud-row">
+          <button class="btn btn--ghost" id="qCancel">취소</button>
+          <button class="btn" id="qSend">보내기</button>
+        </div>
+      </div>
+    </div>`;
+  const sheet = host.querySelector('.q-sheet');
+  sheet.addEventListener('click', (e) => {
+    if (e.target === sheet) host.innerHTML = '';
+  });
+  $('#qCancel').addEventListener('click', () => (host.innerHTML = ''));
+  $('#qSend').addEventListener('click', () => {
+    const text = $('#qText').value.trim();
+    if (!text) return;
+    state.myName = $('#qName').value.trim().slice(0, 20);
+    sessionStorage.setItem('lecpage.name', state.myName);
+    state.sync?.send({ t: 'question', text, name: state.myName || '익명' });
+    host.innerHTML = '';
+    toast('질문을 보냈습니다 · 발표자 화면에 표시됩니다', 'ok');
+  });
+  $('#qText').focus();
+}
+
+/* ---------------------------------------------------------------- wiring */
+$('#prevBtn').addEventListener('click', () => movePage(-1));
+$('#nextBtn').addEventListener('click', () => movePage(1));
+$('#checkBtn').addEventListener('click', () => {
+  if (!state.deck) return;
+  const slide = state.deck.slides[state.page];
+  const has = state.checked.has(slide.id);
+  if (has) state.checked.delete(slide.id);
+  else state.checked.add(slide.id);
+  state.sync?.send({ t: 'check', slide: slide.id, done: !has });
+  render();
+});
+$('#questionBtn').addEventListener('click', openQuestionSheet);
+
+document.querySelectorAll('.react-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const kind = btn.dataset.k;
+    state.sync?.send({ t: 'react', kind });
+    btn.classList.add('is-on');
+    setTimeout(() => btn.classList.remove('is-on'), 900);
+    if (navigator.vibrate) navigator.vibrate(12);
+  });
+});
+
+// swipe between slides
+let touchStartX = null;
+document.addEventListener('touchstart', (e) => {
+  touchStartX = e.touches[0].clientX;
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  if (touchStartX === null) return;
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  if (Math.abs(dx) > 55) movePage(dx < 0 ? 1 : -1);
+  touchStartX = null;
+}, { passive: true });
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') movePage(1);
+  if (e.key === 'ArrowLeft') movePage(-1);
+});
+
+/* ---------------------------------------------------------------- boot */
+async function boot() {
+  if (!room) {
+    stage.innerHTML = `<div class="waiting">방 코드가 없습니다.<br />발표자가 보여 준 QR을 다시 찍어 주세요.</div>`;
+    return;
+  }
+  $('#roomLabel').textContent = room;
+  state.sync = new Sync({
+    room,
+    role: 'audience',
+    relay,
+    onMessage,
+    onStatus: (status) => {
+      if (status === 'live') $('#followPill').classList.add('is-follow');
+    },
+  }).start();
+  await fetchDeck();
+}
+
+boot();

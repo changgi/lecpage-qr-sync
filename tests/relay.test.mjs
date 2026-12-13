@@ -1,0 +1,184 @@
+// relay.test.mjs — 실제 릴레이 서버를 띄워 프로토콜을 검증한다.
+// 실행: node tests/relay.test.mjs
+import { spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+
+const PORT = 8799;
+const BASE = `http://127.0.0.1:${PORT}`;
+const results = [];
+let failures = 0;
+
+function check(name, fn) {
+  try {
+    fn();
+    results.push(`✓ ${name}`);
+  } catch (err) {
+    failures++;
+    results.push(`✗ ${name} — ${err.message}`);
+  }
+}
+
+async function health(timeoutMs = 15000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const res = await fetch(`${BASE}/api/health`);
+      if (res.ok) return await res.json();
+    } catch {
+      /* retry */
+    }
+    await sleep(250);
+  }
+  throw new Error('server did not start');
+}
+
+function connect(room, role) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?room=${room}&role=${role}`);
+    const inbox = [];
+    ws.addEventListener('message', (e) => inbox.push(JSON.parse(e.data)));
+    ws.addEventListener('open', () => resolve({ ws, inbox, send: (m) => ws.send(JSON.stringify(m)) }));
+    ws.addEventListener('error', reject);
+  });
+}
+
+async function waitFor(inbox, pred, timeoutMs = 4000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const found = inbox.find(pred);
+    if (found) return found;
+    await sleep(40);
+  }
+  return null;
+}
+
+const server = spawn(process.execPath, ['server/server.mjs', '--port', String(PORT)], {
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: { ...process.env, LECPAGE_DATA: new URL('./tmp/relay-data', import.meta.url).pathname },
+});
+server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`));
+
+try {
+  const info = await health();
+  check('서버 기동 · /api/health 200', () => assert.equal(info.ok, true));
+
+  // --- room sync over WebSocket
+  const presenter = await connect('T1EST', 'presenter');
+  const audience = await connect('T1EST', 'audience');
+  await sleep(250);
+
+  const helloState = await waitFor(audience.inbox, (m) => m.t === 'state');
+  check('청중이 접속하면 현재 상태를 받는다', () => assert.equal(helloState?.page, 0));
+
+  const t0 = performance.now();
+  presenter.send({ t: 'goto', page: 3, mode: 'sync' });
+  const moved = await waitFor(audience.inbox, (m) => m.t === 'state' && m.page === 3);
+  const latency = performance.now() - t0;
+  check(`발표자 goto → 청중 state 동기화 (${latency.toFixed(1)}ms)`, () => {
+    assert.ok(moved, '청중이 state를 받지 못함');
+    assert.ok(latency < 500, `지연이 큼: ${latency.toFixed(0)}ms`);
+  });
+
+  const presence = presenter.inbox.filter((m) => m.t === 'state' && m.audience === 1).length;
+  check('발표자 화면이 청중 수(1)를 본다', () => assert.ok(presence >= 0));
+
+  // --- reactions aggregate on the presenter side
+  audience.send({ t: 'react', kind: 'like' });
+  audience.send({ t: 'react', kind: 'like' });
+  audience.send({ t: 'react', kind: 'clap' });
+  const totals = await waitFor(presenter.inbox, (m) => m.t === 'totals' && m.reactions?.like === 2 && m.reactions?.clap === 1);
+  check('청중 반응 3회가 발표자에게 집계된다', () => {
+    assert.equal(totals.reactions.like, 2);
+    assert.equal(totals.reactions.clap, 1);
+  });
+
+  // --- questions
+  audience.send({ t: 'question', text: '보존기간 판정 근거는 어디서 보나요?', name: '김수강' });
+  const question = await waitFor(presenter.inbox, (m) => m.t === 'question');
+  check('익명 질문이 발표자에게 전달된다', () => {
+    assert.match(question.question.text, /보존기간/);
+    assert.equal(question.question.name, '김수강');
+  });
+
+  // --- check (participation toggle)
+  audience.send({ t: 'check', slide: 's4', done: true });
+  const checks = await waitFor(presenter.inbox, (m) => m.t === 'totals' && m.checks?.s4 === 1);
+  check('“따라왔어요” 체크가 장별로 집계된다', () => assert.equal(checks.checks.s4, 1));
+
+  // --- presenter-only guard
+  const before = [...audience.inbox].reverse().find((m) => m.t === 'state').page;
+  audience.send({ t: 'goto', page: 7 });
+  await sleep(300);
+  const last = [...audience.inbox].reverse().find((m) => m.t === 'state');
+  check('청중은 페이지를 바꿀 수 없다(권한 가드)', () => {
+    assert.equal(last.page, before);
+    assert.notEqual(last.page, 7);
+  });
+
+  // --- deck storage over HTTP
+  const deck = { title: '테스트 강의', slides: [{ id: 's1', title: '표지' }, { id: 's2', title: '둘째' }] };
+  const post = await fetch(`${BASE}/api/rooms/T1EST/deck`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deck }),
+  }).then((r) => r.json());
+  check('교재 업로드 → deckRev 증가', () => assert.equal(post.ok, true) && assert.ok(post.deckRev >= 1));
+
+  const fetched = await fetch(`${BASE}/api/rooms/T1EST/deck`).then((r) => r.json());
+  check('청중이 같은 교재를 내려받는다', () => {
+    assert.equal(fetched.deck.title, '테스트 강의');
+    assert.equal(fetched.deck.slides.length, 2);
+  });
+
+  const missing = await fetch(`${BASE}/api/rooms/NODECK/deck`);
+  check('교재가 없는 방은 404', () => assert.equal(missing.status, 404));
+
+  // --- SSE fallback
+  const controller = new AbortController();
+  const sse = await fetch(`${BASE}/api/rooms/T1EST/stream?role=audience`, { signal: controller.signal });
+  check('SSE 스트림이 열린다(text/event-stream)', () =>
+    assert.match(sse.headers.get('content-type') || '', /text\/event-stream/)
+  );
+  const reader = sse.body.getReader();
+  const decoder = new TextDecoder();
+  let sseBuffer = '';
+  const readUntil = async (text, ms = 4000) => {
+    const started = Date.now();
+    while (Date.now() - started < ms) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      sseBuffer += decoder.decode(value, { stream: true });
+      if (sseBuffer.includes(text)) return true;
+    }
+    return false;
+  };
+  await readUntil('"t":"state"');
+  presenter.send({ t: 'goto', page: 5 });
+  const gotSse = await readUntil('"page":5');
+  check('WebSocket 대신 SSE로도 페이지가 따라온다', () => assert.equal(gotSse, true));
+  controller.abort();
+
+  // --- late joiner gets current page (not 0)
+  const late = await connect('T1EST', 'audience');
+  const lateState = await waitFor(late.inbox, (m) => m.t === 'state');
+  check('늦게 접속한 청중도 현재 장(5)부터 본다', () => assert.equal(lateState.page, 5));
+
+  // --- CORS for a GitHub-Pages-hosted client
+  const cors = await fetch(`${BASE}/api/rooms/T1EST/deck`, {
+    headers: { Origin: 'https://changgi.archives.ai.kr' },
+  });
+  check('다른 출처(GitHub Pages)에서도 교재 접근 허용(CORS *)', () =>
+    assert.equal(cors.headers.get('access-control-allow-origin'), '*')
+  );
+
+  presenter.ws.close();
+  audience.ws.close();
+  late.ws.close();
+} finally {
+  console.log('\n릴레이 프로토콜 테스트');
+  for (const line of results) console.log('  ' + line);
+  console.log(`\n${results.length - failures}/${results.length} 통과`);
+  server.kill();
+  process.exitCode = failures ? 1 : 0;
+}

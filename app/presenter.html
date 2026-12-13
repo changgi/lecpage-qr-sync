@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>발표 — LecPage</title>
+<link rel="stylesheet" href="css/app.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23191410'/%3E%3Ctext x='16' y='22' font-family='Georgia,serif' font-size='17' fill='%23faf6ef' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
+</head>
+<body class="presenter">
+<div class="pres-shell">
+  <section class="pres-stage">
+    <div class="pres-topbar">
+      <span class="dot is-off" id="statusDot"></span>
+      <span id="statusText">연결 중</span>
+      <span class="spacer"></span>
+      <span class="pres-title" id="deckTitle">강의를 불러오는 중…</span>
+      <span class="spacer"></span>
+      <span class="mono" id="clock">00:00</span>
+    </div>
+
+    <div class="pres-canvas">
+      <div class="pres-canvas__inner" id="stage">
+        <div class="waiting" style="color:#8d8275">교재를 준비하고 있습니다…</div>
+      </div>
+    </div>
+
+    <div class="pres-controls">
+      <button class="btn btn--ghost btn--icon" id="prevBtn" title="이전 장 (←)">←</button>
+      <button class="btn btn--ghost btn--icon" id="nextBtn" title="다음 장 (→)">→</button>
+      <span class="page-pill" id="pagePill">1 / 1</span>
+      <button class="btn btn--ghost btn--sm" id="lockBtn" title="청중 화면 따라오기 잠금/해제 (L)">청중 따라오기 · 켜짐</button>
+      <span class="spacer"></span>
+      <button class="btn btn--ghost btn--sm" id="qrBtn" title="QR 크게 (Q)">QR 크게</button>
+      <button class="btn btn--sm" id="focusBtn" title="발표 모드 (F)">발표 모드</button>
+    </div>
+  </section>
+
+  <aside class="pres-side">
+    <div class="side-block qr-box">
+      <h3>청중 접속</h3>
+      <div class="qr-box__canvas"><canvas id="qr" width="440" height="440"></canvas></div>
+      <div class="qr-box__code" id="roomCode">----</div>
+      <p class="qr-box__hint">휴대폰 카메라로 QR을 찍으면<br />지금 화면으로 들어옵니다</p>
+      <p class="qr-box__url" id="joinUrl"></p>
+      <div class="copy-row" style="margin-top:10px">
+        <button class="btn btn--ghost btn--sm" id="copyJoin">링크 복사</button>
+      </div>
+    </div>
+
+    <div class="side-block">
+      <h3>지금 참여</h3>
+      <div class="counter-row"><span>접속한 청중</span><strong id="audienceCount">0</strong></div>
+      <div class="reaction-grid" id="reactionGrid">
+        <div class="reaction-cell"><div class="reaction-cell__label">이해</div><div class="reaction-cell__value" data-k="like">0</div></div>
+        <div class="reaction-cell"><div class="reaction-cell__label">질문</div><div class="reaction-cell__value" data-k="lost">0</div></div>
+        <div class="reaction-cell"><div class="reaction-cell__label">빠름</div><div class="reaction-cell__value" data-k="fast">0</div></div>
+        <div class="reaction-cell"><div class="reaction-cell__label">느림</div><div class="reaction-cell__value" data-k="slow">0</div></div>
+        <div class="reaction-cell"><div class="reaction-cell__label">박수</div><div class="reaction-cell__value" data-k="clap">0</div></div>
+        <div class="reaction-cell"><div class="reaction-cell__label">확인</div><div class="reaction-cell__value" id="checkCount">0</div></div>
+      </div>
+      <button class="btn btn--ghost btn--sm btn--block" id="resetBtn" style="margin-top:10px">반응 초기화</button>
+    </div>
+
+    <div class="side-block" id="quizBlock" style="display:none">
+      <h3>퀴즈 응답</h3>
+      <div class="quiz-result" id="quizResult"></div>
+    </div>
+
+    <div class="side-block">
+      <h3>질문 <span id="questionCount" style="color:#f4efe6"></span></h3>
+      <div class="q-list" id="questionList"><p class="q-empty">아직 질문이 없습니다.</p></div>
+    </div>
+
+    <div class="side-block">
+      <h3>장 이동</h3>
+      <div class="slide-strip" id="slideStrip"></div>
+    </div>
+  </aside>
+</div>
+
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="js/presenter.js"></script>
+</body>
+</html>

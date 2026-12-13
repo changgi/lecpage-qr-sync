@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>강의 참여 — LecPage</title>
+<meta name="theme-color" content="#faf6ef" />
+<link rel="stylesheet" href="css/app.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23191410'/%3E%3Ctext x='16' y='22' font-family='Georgia,serif' font-size='17' fill='%23faf6ef' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
+</head>
+<body class="audience">
+<div class="aud">
+  <header class="aud-head">
+    <span class="aud-head__pill is-follow" id="followPill">따라가는 중</span>
+    <span class="aud-head__title" id="deckTitle">강의에 연결하는 중…</span>
+    <span class="aud-head__pill" id="pagePill">– / –</span>
+  </header>
+
+  <div class="aud-stage">
+    <div class="aud-slide" id="stage">
+      <div class="waiting">발표자가 교재를 올리는 중입니다…<br />잠시만 기다려 주세요.</div>
+    </div>
+    <div class="aud-caption">
+      <span id="slideTitle">—</span>
+      <span id="roomLabel" class="mono"></span>
+    </div>
+
+    <div id="quizSlot" style="margin-top:12px"></div>
+
+    <div class="aud-actions">
+      <button class="check-btn" id="checkBtn">✓ 이 장 따라왔어요</button>
+
+      <div class="react-bar">
+        <button class="react-btn" data-k="like"><span class="react-btn__icon">👍</span><span>이해됐어요</span></button>
+        <button class="react-btn" data-k="lost"><span class="react-btn__icon">❓</span><span>헷갈려요</span></button>
+        <button class="react-btn" data-k="fast"><span class="react-btn__icon">⚡</span><span>빠라요</span></button>
+        <button class="react-btn" data-k="slow"><span class="react-btn__icon">🐢</span><span>천천히</span></button>
+        <button class="react-btn" data-k="clap"><span class="react-btn__icon">👏</span><span>좋아요</span></button>
+      </div>
+
+      <div class="aud-row">
+        <button class="btn btn--ghost btn--sm" id="prevBtn">이전</button>
+        <button class="btn btn--sm" id="questionBtn" style="flex:2">질문 보내기</button>
+        <button class="btn btn--ghost btn--sm" id="nextBtn">다음</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="sheetHost"></div>
+<script src="config.js"></script>
+<script type="module" src="js/audience.js"></script>
+</body>
+</html>

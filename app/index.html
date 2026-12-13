@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LecPage — 교재를 참여형 강의로</title>
+<meta name="description" content="PDF·PPTX·DOCX·한글(HWP/HWPX) 교재를 넣으면 참여형 강의 사이트가 만들어지고, QR로 들어온 청중 화면이 발표자와 실시간으로 함께 넘어갑니다." />
+<link rel="stylesheet" href="css/app.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23191410'/%3E%3Ctext x='16' y='22' font-family='Georgia,serif' font-size='17' fill='%23faf6ef' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <a class="brand" href="./">
+      <span class="brand__mark">L</span>
+      <span class="brand__text">
+        <span class="brand__name">LecPage</span>
+        <span class="brand__tag">교재 → 참여형 강의</span>
+      </span>
+    </a>
+    <div class="masthead__actions">
+      <span id="relayBadge" class="aud-head__pill">릴레이 확인 중</span>
+      <a class="btn btn--ghost btn--sm" href="presenter.html?demo=1">발표 화면 둘러보기</a>
+    </div>
+  </header>
+
+  <main>
+    <section style="padding-top:34px">
+      <p class="eyebrow">PDF · PPTX · DOCX · HWP · HWPX</p>
+      <h1 class="display">교재를 넣으면,<br />강의가 열립니다.</h1>
+      <p class="lede">
+        갖고 계신 교재를 그대로 끌어다 놓으세요. 슬라이드·쪽 단위로 나누고 목차와 발표 노트까지 붙인
+        <strong>참여형 강의 페이지</strong>가 됩니다. 화면에 뜬 QR을 청중이 찍으면, 발표자가 페이지를 넘길 때
+        청중의 휴대폰도 <strong>같은 페이지로 함께 넘어갑니다</strong>.
+      </p>
+
+      <div id="drop" class="drop" tabindex="0" role="button" aria-label="교재 파일을 끌어다 놓거나 눌러서 선택">
+        <span class="drop__badge">교재 한 개면 충분합니다</span>
+        <p class="drop__title">여기로 파일을 끌어다 놓으세요</p>
+        <p class="drop__sub">또는 눌러서 파일을 고르세요 · 500MB까지</p>
+        <div class="formats">
+          <span class="format-chip">PDF</span>
+          <span class="format-chip">PPTX</span>
+          <span class="format-chip">DOCX</span>
+          <span class="format-chip">HWP</span>
+          <span class="format-chip">HWPX</span>
+          <span class="format-chip">TXT</span>
+        </div>
+        <input id="fileInput" type="file" accept=".pdf,.pptx,.docx,.hwp,.hwpx,.txt,.md" class="sr-only" />
+      </div>
+
+      <div id="progress" class="progress" aria-live="polite">
+        <div class="progress__bar"><div id="progressFill" class="progress__fill"></div></div>
+        <div class="progress__text"><span id="progressLabel">준비 중</span><span id="progressPct">0%</span></div>
+      </div>
+
+      <section id="result" class="result" aria-live="polite">
+        <div class="result__grid">
+          <div>
+            <p class="eyebrow">변환 완료</p>
+            <input id="deckTitle" class="title-input" aria-label="강의 제목" />
+            <p class="muted" style="font-size:12.5px;margin:8px 0 0" id="deckMeta">—</p>
+
+            <div class="metrics">
+              <div><div class="metric__value" id="metricSlides">0</div><div class="metric__label">장</div></div>
+              <div><div class="metric__value" id="metricChars">0</div><div class="metric__label">글자</div></div>
+              <div><div class="metric__value" id="metricImages">0</div><div class="metric__label">이미지</div></div>
+              <div><div class="metric__value" id="metricSize">0</div><div class="metric__label">크기</div></div>
+            </div>
+
+            <div class="thumb-list" id="thumbList"></div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px">
+              <button class="btn btn--accent btn--lg" id="startBtn">발표 시작 (QR 띄우기)</button>
+              <button class="btn btn--ghost" id="exportBtn">강의 사이트 HTML 내려받기</button>
+              <button class="btn btn--ghost" id="deckJsonBtn">deck JSON</button>
+            </div>
+            <p class="muted" style="font-size:12px;margin-top:14px;line-height:1.7">
+              발표 시작을 누르면 이 교재가 릴레이 서버에 올라가고, 청중은 QR로 접속해 같은 페이지를 봅니다.
+              서버 없이 쓰려면 <strong>강의 사이트 HTML</strong>을 내려받아 그대로 배포해도 됩니다.
+            </p>
+          </div>
+
+          <div class="panel panel--pad join-card">
+            <p class="eyebrow" style="margin-bottom:4px">청중 접속</p>
+            <div class="qr-frame"><canvas id="qrSmall" width="380" height="380"></canvas></div>
+            <div class="join-url" id="joinUrl">발표를 시작하면 주소가 만들어집니다</div>
+            <div class="copy-row">
+              <button class="btn btn--ghost btn--sm" id="copyJoin">링크 복사</button>
+              <button class="btn btn--ghost btn--sm" id="openPresenter">발표 화면</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="recentSection" style="display:none">
+        <div class="section-head">
+          <h2>최근 작업</h2>
+          <span class="hint">이 브라우저에 저장된 교재</span>
+        </div>
+        <div class="recent" id="recentList"></div>
+      </section>
+
+      <div class="section-head">
+        <h2>이렇게 동작합니다</h2>
+        <span class="hint">서버는 선택, 동기화는 기본</span>
+      </div>
+      <div class="panel panel--pad" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:22px">
+        <div>
+          <p class="eyebrow" style="margin-bottom:6px">01 구조화</p>
+          <p style="font-size:13.5px;line-height:1.7;color:var(--ink-2);margin:0">
+            교재의 쪽·슬라이드를 읽어 제목과 본문을 나눕니다. PDF는 원본 쪽을 그대로 이미지로,
+            PPTX는 원래 배치 그대로, 한글·워드는 문단 구조 그대로 살립니다.
+          </p>
+        </div>
+        <div>
+          <p class="eyebrow" style="margin-bottom:6px">02 참여</p>
+          <p style="font-size:13.5px;line-height:1.7;color:var(--ink-2);margin:0">
+            청중 화면에는 지금 장, 반응 버튼(이해·질문·빠름·느림), 따라오기 체크, 익명 질문이 붙습니다.
+            발표자 화면에는 그 숫자와 질문이 실시간으로 쌓입니다.
+          </p>
+        </div>
+        <div>
+          <p class="eyebrow" style="margin-bottom:6px">03 동기화</p>
+          <p style="font-size:13.5px;line-height:1.7;color:var(--ink-2);margin:0">
+            발표자가 페이지를 넘기면 청중 화면이 따라옵니다. 잠금을 풀면 청중이 자유롭게 둘러보다
+            ‘발표자 위치로’ 한 번에 돌아옵니다.
+          </p>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <h2>릴레이 서버</h2>
+        <span class="hint">정적 호스팅에서 쓸 때만 필요</span>
+      </div>
+      <div class="panel panel--pad">
+        <p style="font-size:13px;line-height:1.7;color:var(--ink-2);margin:0 0 4px">
+          같은 서버에서 앱을 열었다면 자동으로 붙습니다. GitHub Pages처럼 정적 호스팅에 올렸다면
+          릴레이 주소를 넣어 주세요(<code>wss://…</code> 또는 <code>https://…</code>).
+        </p>
+        <div class="settings-row">
+          <input id="relayInput" class="input" placeholder="https://lecpage-relay.onrender.com" />
+          <button class="btn btn--sm" id="relaySave">저장</button>
+        </div>
+        <p class="muted" style="font-size:11.5px;margin:10px 0 0">
+          비워 두면 지금 열린 주소를 그대로 씁니다. 교실처럼 인터넷이 없으면 발표자 PC에서
+          <code>node server/server.mjs</code>를 실행하고 안내되는 <code>http://192.168.x.x:8787</code>로 접속하세요.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer style="margin-top:56px;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;font-size:11.5px;color:var(--muted);flex-wrap:wrap">
+    <span>LecPage · 교재→참여형 강의 변환기</span>
+    <span id="buildStamp">송창기 archives · 2026</span>
+  </footer>
+</div>
+
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1206,7 +1206,8 @@ body.audience {
 .quiz-live__seg.is-correct { background: #1f6f63; color: #eafff9; }
 .quiz-live__seg.is-zero { opacity: 0.45; }
 .quiz-live__bars { display: none; }
-.quiz-live.is-open .quiz-live__bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 7px 18px; flex: 1 1 100%; }
+.quiz-live.is-open .quiz-live__bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 7px 18px; flex: 1 1 100%; max-height: 118px; overflow: auto; }
+.quiz-live.is-open .quiz-live__text { white-space: normal; }
 .quiz-live.is-open .quiz-live__segments { display: none; }
 .quiz-live__row {
   display: grid; grid-template-columns: 16px minmax(0, 1fr) 44px; grid-template-areas: "key text pct" "track track track";

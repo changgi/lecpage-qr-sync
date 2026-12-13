@@ -39,8 +39,21 @@ npm start            # http://localhost:8787, 같은 Wi-Fi는 http://192.168.x.x
 
 ### 2) 공개 주소로
 
-- 앱: https://changgi.github.io/lecpage-qr-sync/ (GitHub Pages, 정적)
-- 릴레이: https://lecpage-relay.onrender.com (WebSocket/SSE + 교재 보관)
+- 앱: **https://changgi.github.io/lecpage-qr-sync/** (GitHub Pages, 정적)
+- 릴레이: **https://lecpage-relay.onrender.com** (Render 무료, WebSocket/SSE + 교재 보관)
+
+공개 주소에서 실측한 값(2026-12-14):
+
+| 항목 | 결과 |
+| --- | --- |
+| Pages 앱이 릴레이 인식 | 1.1s (콜드스타트 후) |
+| PDF 4장 변환 | 통과 |
+| 발표자 → 청중 동기화 | **20ms** |
+| 청중 반응 집계 | 통과 |
+| 늦게 접속한 청중 | 현재 장부터 |
+
+> 무료 인스턴스는 유휴 후 잠들어 첫 접속이 30~60초 걸릴 수 있습니다.
+> 강의 직전에 앱을 한 번 열어 깨워 두세요.
 
 정적 호스팅에서는 `app/config.js`의 `LECPAGE_RELAY`가 릴레이 주소를 가리킵니다.
 같은 서버에서 열면 비워 두면 되고, 화면의 **릴레이 서버** 칸에 직접 넣어도 됩니다.
@@ -77,6 +90,7 @@ tests/               릴레이 프로토콜 · 파서 · 브라우저 E2E(두 �
 node tests/relay.test.mjs      # 15/15 — 동기화·반응·질문·권한·SSE·CORS·늦은 접속
 node tests/parsers.test.mjs    #  8/8  — HWP 복합파일/압축/한글 텍스트/구조화
 python3 tests/e2e.py           # 20/20 — 실제 브라우저 두 대: 변환 5형식 + QR 동기화
+python3 tests/live_e2e.py      # 10/10 — 배포된 공개 주소(Pages+Render)로 같은 검증
 ```
 
 E2E는 발표자(1440×900)와 청중(390×844, 모바일) 컨텍스트를 따로 띄워

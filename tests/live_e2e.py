@@ -47,7 +47,7 @@ with sync_playwright() as p:
     status = page.inner_text("#statusText")
     check(f"발표자 화면 · 방 {room}", len(room) == 4, room)
     check(f"릴레이 경유 표시: {status}", "릴레이" in status or "실시간" in status, status)
-    check("QR 링크가 릴레이 주소를 포함", "relay=" in join and RELAY.split("//")[1] in join, join)
+    check(f"QR 링크가 짧고 올바름 ({len(join)}자)", join.startswith(APP) and "r=" in join, join)
     page.screenshot(path=str(SHOTS / "live-presenter.png"))
 
     phone_ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True)

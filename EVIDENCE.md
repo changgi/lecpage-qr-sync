@@ -85,8 +85,9 @@
 | --- | --- |
 | 커밋(1) | `15aeb74` — v3 기능·테스트·문서 |
 | 커밋(2) | `301a911` — 옛 릴레이 호환(공개 주소 검증 뒤 추가) |
-| 커밋(3, 최종) | `b3240cd` — 선택지 라벨 정리·늦은 접속 검사 안정화·증빙 수치 |
-| Pages 빌드 | `15aeb74` success · `301a911` success · **`b3240cd` success** (`pages.status = built`) |
+| 커밋(3) | `b3240cd` — 선택지 라벨 정리·늦은 접속 검사 안정화·증빙 수치 |
+| 커밋(4, 최종) | `43085e0` — 퀴즈 분포 펼침을 2~3열로 압축해 컨트롤이 화면 안에 남게 · 스크린샷 갱신 |
+| Pages 빌드 | `15aeb74` success · `301a911` success · `b3240cd` success · **`43085e0` success** (`pages.status = built`) |
 | 라이브 200 | `/` 200 · `/app/` 200 · `/app/presenter.html` 200 · `/app/js/presenter.js` 200 |
 | 버전 확인 | 라이브 `app/index.html`의 `<meta name="lecpage-version" content="3.0.0">` |
 | 공개 주소 E2E | `python3 tests/live_e2e.py` → **17/17** |

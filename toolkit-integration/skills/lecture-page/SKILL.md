@@ -35,7 +35,7 @@ metadata:
 | Script | Purpose | Arguments |
 | --- | --- | --- |
 | `scripts/lecture_page.py` | 교재 → deck JSON/단일 HTML, 릴레이 기동, deck 점검 | `convert \| export \| serve \| check \| doctor` |
-| `tests/verify_lecture_page.py` | **12관문** 검증(서버·WS·SSE·파서·변환·동기화·보안 기본값) | `[--json] [--app DIR]` |
+| `tests/verify_lecture_page.py` | **17관문** 검증(서버·WS·SSE·파서·변환·동기화·보안 기본값·라이브 보드·리포트·정적 앱) | `[--json] [--app DIR] [--sample FILE]` |
 
 ## 사용
 

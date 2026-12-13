@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""verify_lecture_page.py — lecture-page 스킬 하네스 (12관문).
+"""verify_lecture_page.py — lecture-page 스킬 하네스 (17관문).
 
   python3 tests/verify_lecture_page.py [--app DIR] [--sample FILE] [--json]
 

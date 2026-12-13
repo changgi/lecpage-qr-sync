@@ -73,6 +73,33 @@ with sync_playwright() as p:
     page.wait_for_function("() => document.querySelector('[data-k=\"like\"]').textContent.trim() !== '0'", timeout=15000)
     check("반응이 발표자 화면에 집계됨", True)
 
+    # v2 기능 — 아직 v1이 배포돼 있으면 SKIP(재인증 후 푸시하면 자동으로 검사 대상이 된다).
+    has_board = page.query_selector("#boardBtn") is not None
+    if has_board:
+        page.click("#boardBtn")
+        page.wait_for_selector(".live-board", timeout=8000)
+        page.wait_for_timeout(600)
+        board = page.inner_text(".live-board")
+        check("배포판 라이브 보드가 열린다", "지금 올라온 이야기" in board, board[:80])
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+
+        page.click("#introBtn")
+        page.wait_for_selector(".intro-overlay", timeout=8000)
+        check("배포판 5초 인트로가 뜬다", page.is_visible(".intro-overlay"))
+        page.wait_for_timeout(1200)
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".intro-overlay", state="detached", timeout=15000)
+
+        with page.expect_download(timeout=20000) as dl:
+            page.click("#reportMdBtn")
+        import pathlib as _p
+        text = _p.Path(dl.value.path()).read_text(encoding="utf-8")
+        check("배포판 리포트(MD) 다운로드", "강의 리포트" in text, text[:80])
+        page.screenshot(path=str(SHOTS / "live-v2-board.png"))
+    else:
+        print("  · 배포판은 아직 v1 — 라이브 보드·인트로·리포트 검사는 SKIP (푸시 후 자동 검사)")
+
     check("브라우저 오류 없음", not errs, "; ".join(errs[:3]))
     b.close()
 

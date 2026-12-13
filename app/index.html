@@ -49,6 +49,14 @@
         <input id="fileInput" type="file" accept=".pdf,.pptx,.docx,.hwp,.hwpx,.txt,.md" class="sr-only" />
       </div>
 
+      <div class="density-row" role="group" aria-label="강의 분량">
+        <span class="density-row__label">강의 분량</span>
+        <button class="chip-btn is-on" data-density="auto" aria-pressed="true">자동</button>
+        <button class="chip-btn" data-density="compact" aria-pressed="false">8~14장으로 접기</button>
+        <button class="chip-btn" data-density="detail" aria-pressed="false">촘촘히 나누기</button>
+        <span class="density-row__hint" id="densityHint">서식·표 문서는 장을 자동으로 접어 강의 분량으로 맞춥니다</span>
+      </div>
+
       <div id="progress" class="progress" aria-live="polite">
         <div class="progress__bar"><div id="progressFill" class="progress__fill"></div></div>
         <div class="progress__text"><span id="progressLabel">준비 중</span><span id="progressPct">0%</span></div>

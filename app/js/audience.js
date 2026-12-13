@@ -2,6 +2,7 @@
 import { $, toast } from './util.js';
 import { resolveRelay, Sync } from './sync.js';
 import { renderSlide } from './render.js';
+import { playIntro } from './intro.js';
 
 const params = new URLSearchParams(location.search);
 const room = (params.get('r') || params.get('room') || '').toUpperCase();
@@ -17,6 +18,9 @@ const state = {
   myName: sessionStorage.getItem('lecpage.name') || '',
   quizChoice: null,
   fetchTries: 0,
+  totals: null,
+  audienceCount: 0,
+  myReactions: 0,
 };
 
 const stage = $('#stage');
@@ -117,12 +121,42 @@ function onMessage(msg) {
     } else {
       updateFollowPill();
     }
-    if (typeof msg.audience === 'number') $('.aud-head').dataset.audience = msg.audience;
+    if (typeof msg.audience === 'number') {
+      state.audienceCount = msg.audience;
+      $('.aud-head').dataset.audience = msg.audience;
+    }
+    updatePulse();
+    return;
+  }
+  if (msg.t === 'totals') {
+    state.totals = msg;
+    updatePulse();
     return;
   }
   if (msg.t === 'say') {
     toast(msg.text);
   }
+  if (msg.t === 'intro') {
+    playIntro({
+      title: msg.title || state.deck?.title || '',
+      subtitle: '곧 시작합니다 · 지금 화면에 함께 있습니다',
+      seconds: msg.seconds || 5,
+    });
+    if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
+  }
+}
+
+function updatePulse() {
+  const totals = state.totals || {};
+  const people = state.audienceCount || (totals.audience ?? 0);
+  const set = (id, value) => {
+    const el = $(id);
+    if (el) el.textContent = value === undefined || value === null ? '–' : String(value);
+  };
+  set('#pulsePeople', people > 0 ? people : '–');
+  set('#pulseQ', totals.questions ?? 0);
+  set('#pulseN', totals.notes ?? '–');
+  set('#pulseMine', state.myReactions);
 }
 
 function movePage(delta) {
@@ -167,6 +201,57 @@ function openQuestionSheet() {
   $('#qText').focus();
 }
 
+/* ---------------------------------------------------------------- 한 줄 소감 시트 */
+const QUICK_WORDS = ['#유익해요', '#기록', '#AI', '#더듣고싶어요', '#현장감'];
+
+function openNoteSheet() {
+  const host = $('#sheetHost');
+  host.innerHTML = `
+    <div class="q-sheet">
+      <div class="q-sheet__card">
+        <p class="eyebrow" style="margin:0">한 줄 소감</p>
+        <p class="muted" style="font-size:12.5px;margin:-4px 0 2px">짧게 남겨 주세요 · 발표자 라이브 보드에 바로 올라갑니다</p>
+        <input class="input" id="nName" placeholder="이름 (선택)" value="${escape(state.myName)}" />
+        <textarea id="nText" maxlength="160" placeholder="예) 오늘 예시가 이해에 큰 도움이 됐어요"></textarea>
+        <div class="quick-chips" id="quickChips">
+          ${QUICK_WORDS.map((word) => `<button type="button" class="quick-chip" data-word="${escape(word)}">${escape(word)}</button>`).join('')}
+        </div>
+        <div class="aud-row">
+          <button class="btn btn--ghost" id="nCancel">취소</button>
+          <button class="btn" id="nSend">보내기</button>
+        </div>
+      </div>
+    </div>`;
+  const sheet = host.querySelector('.q-sheet');
+  sheet.addEventListener('click', (event) => {
+    if (event.target === sheet) host.innerHTML = '';
+  });
+  $('#nCancel').addEventListener('click', () => (host.innerHTML = ''));
+  host.querySelectorAll('.quick-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const field = $('#nText');
+      const word = chip.dataset.word || '';
+      field.value = `${field.value ? field.value.trim() + ' ' : ''}${word} `;
+      field.focus();
+    });
+  });
+  $('#nSend').addEventListener('click', () => {
+    const text = $('#nText').value.trim();
+    if (!text) {
+      toast('한 줄만 적어 주세요');
+      return;
+    }
+    state.myName = $('#nName').value.trim().slice(0, 20);
+    sessionStorage.setItem('lecpage.name', state.myName);
+    // 옛 릴레이는 kind를 버리지만 질문으로라도 도착한다(발표자가 소감으로 분류).
+    state.sync?.send({ t: 'question', text: text.slice(0, 160), name: state.myName || '익명', kind: 'note' });
+    host.innerHTML = '';
+    toast('소감을 보냈습니다 · 발표자 보드에 올라갔어요', 'ok');
+    if (navigator.vibrate) navigator.vibrate(18);
+  });
+  $('#nText').focus();
+}
+
 /* ---------------------------------------------------------------- wiring */
 $('#prevBtn').addEventListener('click', () => movePage(-1));
 $('#nextBtn').addEventListener('click', () => movePage(1));
@@ -180,10 +265,13 @@ $('#checkBtn').addEventListener('click', () => {
   render();
 });
 $('#questionBtn').addEventListener('click', openQuestionSheet);
+$('#noteBtn').addEventListener('click', openNoteSheet);
 
 document.querySelectorAll('.react-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     const kind = btn.dataset.k;
+    state.myReactions += 1;
+    updatePulse();
     state.sync?.send({ t: 'react', kind });
     btn.classList.add('is-on');
     setTimeout(() => btn.classList.remove('is-on'), 900);

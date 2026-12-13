@@ -85,6 +85,21 @@ function pptxSlide(slide, deck) {
   return wrap;
 }
 
+/** 불릿 한 줄의 클래스(강조·본문·메모·부제목). */
+export function bulletClasses(b) {
+  if (!b) return '';
+  return [b.emphasis ? 'is-emphasis' : '', b.body ? 'is-body' : '', b.note ? 'is-note' : '', b.subhead ? 'is-subhead' : '']
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** 불릿 한 줄 — 서식 문서의 라벨(1.4 도메인 연구자 전문성)은 굵게 앞세운다. */
+export function bulletHtml(b) {
+  if (!b) return '';
+  const label = b.label ? `<b class="li-label">${escapeHtml(b.label)}</b> ` : '';
+  return `${label}${escapeHtml(b.text || '')}`;
+}
+
 function outlineSlide(slide) {
   const wrap = document.createElement('div');
   wrap.className = 'slide-outline';
@@ -104,10 +119,7 @@ function outlineSlide(slide) {
       <h2>${escapeHtml(slide.title || '')}</h2>
       <ul>
         ${bullets
-          .map(
-            (b) =>
-              `<li class="${b.emphasis ? 'is-emphasis' : ''}${b.body ? ' is-body' : ''}${b.note ? ' is-note' : ''}">${escapeHtml(b.text)}</li>`
-          )
+          .map((b) => `<li class="${bulletClasses(b)}">${bulletHtml(b)}</li>`)
           .join('')}
       </ul>
     </div>`;

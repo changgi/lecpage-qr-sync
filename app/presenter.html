@@ -31,6 +31,8 @@
       <span class="page-pill" id="pagePill">1 / 1</span>
       <button class="btn btn--ghost btn--sm" id="lockBtn" title="청중 화면 따라오기 잠금/해제 (L)">청중 따라오기 · 켜짐</button>
       <span class="spacer"></span>
+      <button class="btn btn--ghost btn--sm" id="boardBtn" title="라이브 보드 — 청중 질문·한 줄 소감 모아 보기 (B)">라이브 보드<span class="btn__badge" id="boardBadge"></span></button>
+      <button class="btn btn--ghost btn--sm" id="introBtn" title="5초 카운트다운 인트로 (I)">인트로</button>
       <button class="btn btn--ghost btn--sm" id="qrBtn" title="QR 크게 (Q)">QR 크게</button>
       <button class="btn btn--sm" id="focusBtn" title="발표 모드 (F)">발표 모드</button>
     </div>
@@ -70,6 +72,22 @@
     <div class="side-block">
       <h3>질문 <span id="questionCount" style="color:#f4efe6"></span></h3>
       <div class="q-list" id="questionList"><p class="q-empty">아직 질문이 없습니다.</p></div>
+    </div>
+
+    <div class="side-block">
+      <h3>한 줄 소감 <span id="noteCount" style="color:#f4efe6"></span></h3>
+      <div class="q-list q-list--notes" id="noteList"><p class="q-empty">아직 소감이 없습니다.</p></div>
+    </div>
+
+    <div class="side-block">
+      <h3>마무리</h3>
+      <button class="btn btn--ghost btn--sm btn--block" id="boardBtnSide">라이브 보드 열기 (B)</button>
+      <button class="btn btn--ghost btn--sm btn--block" id="introBtnSide" style="margin-top:8px">카운트다운 인트로 (I)</button>
+      <div class="report-row" style="margin-top:8px">
+        <button class="btn btn--ghost btn--sm" id="reportMdBtn">리포트 MD</button>
+        <button class="btn btn--ghost btn--sm" id="reportHtmlBtn">HTML</button>
+      </div>
+      <p class="side-hint">질문·반응·퀴즈·키워드를 한 장으로 내려받습니다</p>
     </div>
 
     <div class="side-block">

@@ -168,7 +168,8 @@ function totals(room) {
     reactions: room.reactions,
     checks: countMap(room.checks),
     quiz: nestedCountMap(room.quiz),
-    questions: room.questions.length,
+    questions: room.questions.filter((q) => q.kind !== 'note').length,
+    notes: room.questions.filter((q) => q.kind === 'note').length,
   };
 }
 
@@ -266,6 +267,8 @@ function applyEvent(room, msg, client) {
         name: String(msg.name || '익명').slice(0, 24),
         ts: Date.now(),
         answered: false,
+        // 'note' = 한 줄 소감(라이브 보드용). 옛 클라이언트는 보내지 않는다.
+        kind: msg.kind === 'note' ? 'note' : 'question',
       };
       room.questions.push(question);
       if (room.questions.length > 200) room.questions.shift();
@@ -287,6 +290,16 @@ function applyEvent(room, msg, client) {
       room.checks.clear();
       room.quiz.clear();
       broadcast(room, totals(room));
+      return;
+    }
+    case 'intro': {
+      // 강의 시작 카운트다운 — 발표자가 띄우면 청중 휴대폰에서도 같이 센다.
+      if (client.role !== 'presenter') return;
+      broadcast(
+        room,
+        { t: 'intro', seconds: Math.max(3, Math.min(10, Number(msg.seconds) || 5)), title: String(msg.title || '').slice(0, 120), ts: Date.now() },
+        client
+      );
       return;
     }
     case 'say': {
@@ -330,6 +343,7 @@ const server = http.createServer(async (req, res) => {
     json(res, 200, {
       ok: true,
       service: 'lecpage-relay',
+      version: '2.0.0',
       rooms: rooms.size,
       uptime: Math.round(process.uptime()),
       now: Date.now(),

@@ -30,6 +30,9 @@ main{padding:0 0 120px}
 .sec li{position:relative;padding-left:22px;font-size:15px;line-height:1.7;color:var(--ink2)}
 .sec li:before{content:"";position:absolute;left:4px;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--accent);opacity:.8}
 .sec li.em{color:var(--ink);font-weight:650}
+.sec li.sub{margin-top:14px;color:var(--ink);font-weight:700;padding-left:0;font-size:14px;letter-spacing:.02em}
+.sec li.sub:before{display:none}
+.sec li.note{color:var(--muted);font-size:13px}
 .sec figure{margin:0 0 20px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
 .sec figure img{display:block;width:100%;height:auto}
 .notes{margin-top:22px;padding:16px 18px;border-left:3px solid var(--teal);background:#eef5f2;border-radius:0 8px 8px 0;font-size:13px;color:#1f4f47;white-space:pre-wrap}
@@ -107,7 +110,14 @@ export function renderStaticHtml(deck) {
       }
       const bullets = (slide.bullets || []).filter((b) => b.text);
       const list = bullets.length
-        ? `<ul>${bullets.map((b) => `<li class="${b.emphasis ? 'em' : ''}">${escapeHtml(b.text)}</li>`).join('')}</ul>`
+        ? `<ul>${bullets
+            .map(
+              (b) =>
+                `<li class="${[b.emphasis ? 'em' : '', b.subhead ? 'sub' : '', b.note ? 'note' : ''].filter(Boolean).join(' ')}">${
+                  b.label ? `<b>${escapeHtml(b.label)}</b> ` : ''
+                }${escapeHtml(b.text)}</li>`
+            )
+            .join('')}</ul>`
         : '';
       const notes = slide.notes && slide.notes.length > (slide.title || '').length + 4
         ? `<div class="notes"><b>발표 노트</b>${escapeHtml(slide.notes.slice(0, 1200))}</div>`

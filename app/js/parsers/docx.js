@@ -30,7 +30,7 @@ function tableRows(tbl) {
   return rows;
 }
 
-export async function parseDocx(arrayBuffer, { title } = {}) {
+export async function parseDocx(arrayBuffer, { title, ...slideOptions } = {}) {
   const JSZip = await ensureJSZip();
   const zip = await JSZip.loadAsync(arrayBuffer);
   const docXml = await zip.file('word/document.xml').async('string');
@@ -61,7 +61,7 @@ export async function parseDocx(arrayBuffer, { title } = {}) {
   return {
     type: 'docx',
     title: coverTitle,
-    slides: paragraphsToSlides(paragraphs, { title: coverTitle }),
+    slides: paragraphsToSlides(paragraphs, { title: coverTitle, ...slideOptions }),
     stats: { paragraphs: paragraphs.length, tables: tableCount },
   };
 }

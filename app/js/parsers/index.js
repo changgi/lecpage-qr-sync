@@ -33,7 +33,7 @@ function textToParagraphs(text) {
     .filter((p) => p.text);
 }
 
-export async function parseFile(file, { onProgress } = {}) {
+export async function parseFile(file, { onProgress, slideOptions } = {}) {
   const type = detectType(file.name);
   if (!type) {
     throw new Error(`지원하지 않는 형식입니다: .${file.name.split('.').pop()} (PDF·PPTX·DOCX·HWP·HWPX·TXT)`);
@@ -46,14 +46,14 @@ export async function parseFile(file, { onProgress } = {}) {
 
   if (type === 'pdf') return { ...(await parsePdf(buffer, { title })), type };
   if (type === 'pptx') return { ...(await parsePptx(buffer, { title })), type };
-  if (type === 'docx') return { ...(await parseDocx(buffer, { title })), type };
-  if (type === 'hwpx') return { ...(await parseHwpx(buffer, { title })), type };
+  if (type === 'docx') return { ...(await parseDocx(buffer, { title, ...slideOptions })), type };
+  if (type === 'hwpx') return { ...(await parseHwpx(buffer, { title, ...slideOptions })), type };
   if (type === 'hwp') {
     const { paragraphs, meta } = await parseHwp(buffer);
     return {
       type,
       title,
-      slides: paragraphsToSlides(paragraphs, { title }),
+      slides: paragraphsToSlides(paragraphs, { title, ...slideOptions }),
       stats: { paragraphs: paragraphs.length, hwpVersion: meta.version },
     };
   }
@@ -63,7 +63,7 @@ export async function parseFile(file, { onProgress } = {}) {
   return {
     type,
     title,
-    slides: paragraphsToSlides(textToParagraphs(text), { title }),
+    slides: paragraphsToSlides(textToParagraphs(text), { title, ...slideOptions }),
     stats: { characters: text.length },
   };
 }

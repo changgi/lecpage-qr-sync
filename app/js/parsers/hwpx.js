@@ -15,7 +15,7 @@ function collectTexts(node, out, depth = 0) {
   }
 }
 
-export async function parseHwpx(arrayBuffer, { title } = {}) {
+export async function parseHwpx(arrayBuffer, { title, ...slideOptions } = {}) {
   const JSZip = await ensureJSZip();
   const zip = await JSZip.loadAsync(arrayBuffer);
   const sections = Object.keys(zip.files)
@@ -58,7 +58,7 @@ export async function parseHwpx(arrayBuffer, { title } = {}) {
   return {
     type: 'hwpx',
     title: coverTitle,
-    slides: paragraphsToSlides(paragraphs, { title: coverTitle }),
+    slides: paragraphsToSlides(paragraphs, { title: coverTitle, ...slideOptions }),
     stats: { paragraphs: paragraphs.length, tables, cells },
   };
 }

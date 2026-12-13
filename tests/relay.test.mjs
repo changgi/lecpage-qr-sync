@@ -62,6 +62,10 @@ server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`));
 try {
   const info = await health();
   check('서버 기동 · /api/health 200', () => assert.equal(info.ok, true));
+  check(`릴레이 버전 2.0.0 이상 (${info.version || '없음'})`, () => {
+    assert.equal(typeof info.version, 'string');
+    assert.ok(Number(info.version.split('.')[0]) >= 2, `버전 ${info.version}`);
+  });
 
   // --- room sync over WebSocket
   const presenter = await connect('T1EST', 'presenter');
@@ -100,6 +104,36 @@ try {
     assert.match(question.question.text, /보존기간/);
     assert.equal(question.question.name, '김수강');
   });
+
+  // --- 한 줄 소감(kind: 'note')은 질문과 구분해 전달된다
+  audience.send({ t: 'question', text: '예시가 이해에 큰 도움이 됐어요', name: '이도현', kind: 'note' });
+  const note = await waitFor(presenter.inbox, (m) => m.t === 'question' && m.question?.kind === 'note');
+  check('한 줄 소감이 kind=note 로 따로 전달된다', () => {
+    assert.ok(note, '소감이 도착하지 않음');
+    assert.equal(note.question.kind, 'note');
+    assert.equal(note.question.name, '이도현');
+  });
+
+  const noteTotals = await waitFor(presenter.inbox, (m) => m.t === 'totals' && m.notes === 1);
+  check('집계에 질문·소감이 따로 센다(질문 1 · 소감 1)', () => {
+    assert.ok(noteTotals, '집계 없음');
+    assert.equal(noteTotals.questions, 1);
+    assert.equal(noteTotals.notes, 1);
+  });
+
+  // --- 인트로 카운트다운은 발표자만 띄우고 청중에게 전달된다
+  presenter.send({ t: 'intro', seconds: 5, title: '테스트 강의' });
+  const intro = await waitFor(audience.inbox, (m) => m.t === 'intro');
+  check('발표자의 인트로 신호가 청중에게 간다', () => {
+    assert.ok(intro, '인트로 신호 없음');
+    assert.equal(intro.seconds, 5);
+    assert.equal(intro.title, '테스트 강의');
+  });
+
+  audience.send({ t: 'intro', seconds: 5 });
+  await sleep(300);
+  const introFromAudience = presenter.inbox.filter((m) => m.t === 'intro').length;
+  check('청중은 인트로를 띄울 수 없다(권한 가드)', () => assert.equal(introFromAudience, 0));
 
   // --- check (participation toggle)
   audience.send({ t: 'check', slide: 's4', done: true });

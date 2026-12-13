@@ -110,6 +110,41 @@ def main() -> int:
     # 12 — 문서·가이드
     gate("12 사용 가이드·README", (app / "GUIDE.md").exists() and (app / "README.md").exists())
 
+    # 13 — 서식 문서 스마트 병합 엔진 (HWPX 43장 → 강의 분량)
+    code, out3 = run_node(app / "tests/structure.test.mjs", app)
+    merged = re.search(r"서식 문서도 표지 \+ 강의 분량\(8~15장\)", out3)
+    gate("13 서식 문서 스마트 병합(8~15장)", code == 0 and bool(merged), (out3.strip().splitlines() or [""])[-1])
+
+    # 14 — 강의 리포트·키워드
+    code, out4 = run_node(app / "tests/report.test.mjs", app)
+    gate("14 강의 리포트(MD/HTML)·키워드", code == 0 and "리포트·키워드 테스트" in out4, (out4.strip().splitlines() or [""])[-1])
+
+    # 15 — 한 줄 소감·라이브 보드·인트로 프로토콜
+    note_ok = "한 줄 소감이 kind=note" in out and "발표자의 인트로 신호가 청중에게 간다" in out
+    gate("15 라이브 보드·인트로 프로토콜", note_ok and "청중은 인트로를 띄울 수 없다" in out)
+
+    # 16 — 화면 구성(발표자 버튼·청중 소감 버튼·오타)
+    presenter_html = (app / "app/presenter.html").read_text(encoding="utf-8")
+    audience_html = (app / "app/audience.html").read_text(encoding="utf-8")
+    ui_ok = (
+        "boardBtn" in presenter_html
+        and "introBtn" in presenter_html
+        and "reportMdBtn" in presenter_html
+        and "noteBtn" in audience_html
+        and "빨라요" in audience_html
+        and "빠라요" not in audience_html
+    )
+    gate("16 발표자 보드·인트로·리포트 / 청중 소감 버튼(오타 수정)", ui_ok)
+
+    # 17 — 배포 구조(정적 앱 + 다른 출처 릴레이) 검증 결과
+    static_results = app / "tests/static-e2e-results.json"
+    if static_results.exists():
+        data = json.loads(static_results.read_text(encoding="utf-8"))
+        ok = bool(data) and all(item["ok"] for item in data)
+        gate(f"17 정적 앱 + 별도 릴레이 ({sum(1 for i in data if i['ok'])}/{len(data)})", ok)
+    else:
+        gate("17 정적 앱 + 별도 릴레이 (결과 없음)", None)
+
     return report()
 
 

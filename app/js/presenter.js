@@ -1,10 +1,13 @@
 // presenter.js — the speaker's screen: slides + QR + live audience signals.
-import { $, uid, toast, formatTime } from './util.js';
+import { $, uid, toast, formatTime, download } from './util.js';
 import { loadDeckLocal, saveDeckLocal } from './deck.js';
 import { resolveRelay, Sync } from './sync.js';
 import { renderSlide, slideLabel } from './render.js';
 import { drawQr } from './qr.js';
 import { demoDeck } from './demo.js';
+import { LiveBoard } from './board.js';
+import { playIntro } from './intro.js';
+import { buildReport } from './report.js';
 
 const params = new URLSearchParams(location.search);
 const roomCode = (params.get('room') || uid(4)).toUpperCase();
@@ -149,7 +152,11 @@ function statusLabel(status) {
 function onMessage(msg) {
   switch (msg.t) {
     case 'state': {
-      if (typeof msg.audience === 'number') $('#audienceCount').textContent = msg.audience;
+      if (typeof msg.audience === 'number') {
+        $('#audienceCount').textContent = msg.audience;
+        state.audiencePeak = Math.max(state.audiencePeak, msg.audience);
+        updateBoardData();
+      }
       // Another presenter (or a re-connect) advanced the deck.
       if (msg.rev > state.rev && msg.page !== state.page) {
         state.rev = msg.rev;
@@ -163,6 +170,7 @@ function onMessage(msg) {
     }
     case 'totals': {
       state.totals = msg;
+      if (typeof msg.audience === 'number') state.audiencePeak = Math.max(state.audiencePeak, msg.audience);
       for (const [k, v] of Object.entries(msg.reactions || {})) {
         const cell = document.querySelector(`[data-k="${k}"]`);
         if (cell) cell.textContent = v;
@@ -174,13 +182,26 @@ function onMessage(msg) {
       return;
     }
     case 'questions': {
-      state.questions = msg.questions || [];
+      const all = msg.questions || [];
+      // 새 릴레이에서는 소감이 kind:'note'로 함께 온다(옛 릴레이는 질문으로 보낸다).
+      state.questions = all.filter((q) => q.kind !== 'note');
+      state.notes = all.filter((q) => q.kind === 'note');
       renderQuestions();
+      renderNotes();
+      updateBoardData();
       return;
     }
     case 'question': {
-      state.questions.push(msg.question);
+      if (msg.question?.kind === 'note') state.notes.push(msg.question);
+      else state.questions.push(msg.question);
       renderQuestions();
+      renderNotes();
+      updateBoardData();
+      return;
+    }
+    case 'intro': {
+      // 다른 발표자 기기(또는 재접속)에서 띄운 인트로도 같은 화면으로 보여 준다.
+      playIntro({ title: msg.title || state.deck?.title || '', subtitle: '휴대폰으로 QR을 찍으면 함께 시작합니다', seconds: msg.seconds || 5 });
       return;
     }
     default:
@@ -215,6 +236,96 @@ function renderQuestions() {
 
 function escape(text = '') {
   return String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+/* ---------------------------------------------------------------- 한 줄 소감 · 라이브 보드 */
+function renderNotes() {
+  const list = $('#noteList');
+  const counter = $('#noteCount');
+  if (!list) return;
+  if (!state.notes.length) {
+    list.innerHTML = '<p class="q-empty">아직 소감이 없습니다.</p>';
+    if (counter) counter.textContent = '';
+    return;
+  }
+  if (counter) counter.textContent = `· ${state.notes.length}`;
+  list.innerHTML = '';
+  for (const note of [...state.notes].reverse().slice(0, 30)) {
+    const el = document.createElement('div');
+    el.className = 'q-item q-item--note';
+    el.innerHTML = `<div>${escape(note.text)}</div>
+      <div class="q-item__meta"><span>${escape(note.name || '익명')} · ${formatTime(note.ts)}</span></div>`;
+    list.appendChild(el);
+  }
+}
+
+function updateBoardData() {
+  if (!state.board) return;
+  state.board.setData({
+    questions: state.questions,
+    notes: state.notes,
+    audience: Number($('#audienceCount')?.textContent || 0),
+    reactions: state.totals?.reactions || {},
+    deckTitle: state.deck?.title || '',
+  });
+  const badge = $('#boardBadge');
+  if (badge) {
+    const n = state.questions.length + state.notes.length;
+    badge.textContent = n ? String(n) : '';
+    badge.classList.toggle('is-on', n > 0);
+  }
+}
+
+function ensureBoard() {
+  if (!state.board) {
+    state.board = new LiveBoard({ room: roomCode, joinUrl: joinUrl() });
+    updateBoardData();
+  }
+  return state.board;
+}
+
+function toggleBoard(force) {
+  const board = ensureBoard();
+  if (force === true && !board.isOpen) board.open();
+  else if (force === false && board.isOpen) board.close();
+  else board.toggle();
+  if (board.isOpen) updateBoardData();
+}
+
+/* ---------------------------------------------------------------- 인트로 카운트다운 */
+function startIntro(seconds = 5) {
+  const deckTitle = state.deck?.title || '';
+  // 인트로를 띄운 순간을 강의 시작 시각으로 삼는다(리포트의 진행 시간).
+  state.startedAt = Date.now();
+  playIntro({ title: deckTitle, subtitle: '휴대폰으로 QR을 찍으면 함께 시작합니다', seconds });
+  state.sync?.send({ t: 'intro', seconds, title: deckTitle });
+}
+
+/* ---------------------------------------------------------------- 리포트 */
+function downloadReport(kind = 'md') {
+  if (!state.deck) {
+    toast('교재를 먼저 불러와 주세요', 'error');
+    return;
+  }
+  const report = buildReport({
+    deck: state.deck,
+    room: roomCode,
+    reactions: state.totals?.reactions || {},
+    checks: state.totals?.checks || {},
+    quiz: state.totals?.quiz || {},
+    questions: state.questions,
+    notes: state.notes,
+    audiencePeak: state.audiencePeak,
+    startedAt: state.startedAt,
+    endedAt: Date.now(),
+  });
+  const isHtml = kind === 'html';
+  download(
+    `${report.baseName}.${isHtml ? 'html' : 'md'}`,
+    isHtml ? report.html : report.markdown,
+    isHtml ? 'text/html;charset=utf-8' : 'text/markdown;charset=utf-8'
+  );
+  toast(`리포트(${isHtml ? 'HTML' : 'Markdown'})를 내려받았습니다`, 'ok');
 }
 
 /* ---------------------------------------------------------------- QR overlay */
@@ -305,6 +416,12 @@ async function boot() {
 $('#prevBtn').addEventListener('click', () => goto(state.page - 1));
 $('#nextBtn').addEventListener('click', () => goto(state.page + 1));
 $('#qrBtn').addEventListener('click', openQrOverlay);
+$('#boardBtn').addEventListener('click', () => toggleBoard());
+$('#boardBtnSide').addEventListener('click', () => toggleBoard(true));
+$('#introBtn').addEventListener('click', () => startIntro(5));
+$('#introBtnSide').addEventListener('click', () => startIntro(5));
+$('#reportMdBtn').addEventListener('click', () => downloadReport('md'));
+$('#reportHtmlBtn').addEventListener('click', () => downloadReport('html'));
 $('#lockBtn').addEventListener('click', () => setMode(state.mode === 'sync' ? 'free' : 'sync'));
 $('#resetBtn').addEventListener('click', () => {
   state.sync?.send({ t: 'reset' });
@@ -317,6 +434,10 @@ $('#copyJoin').addEventListener('click', async () => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.board?.isOpen) {
+    state.board.close();
+    return;
+  }
   if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
   switch (e.key) {
     case 'ArrowRight':
@@ -347,6 +468,14 @@ document.addEventListener('keydown', (e) => {
     case 'l':
     case 'L':
       setMode(state.mode === 'sync' ? 'free' : 'sync');
+      break;
+    case 'b':
+    case 'B':
+      toggleBoard();
+      break;
+    case 'i':
+    case 'I':
+      startIntro(5);
       break;
     default:
       break;

@@ -6,7 +6,20 @@ import { resolveRelay } from './sync.js';
 import { drawQr } from './qr.js';
 import { renderStaticHtml } from './export.js';
 
-const state = { deck: null, room: null, relay: resolveRelay() };
+const state = {
+  deck: null,
+  room: null,
+  relay: resolveRelay(),
+  density: localStorage.getItem('lecpage.density') || 'auto',
+  lastFile: null,
+};
+
+/** '자동'은 문서에 맞춰, '접기'는 8~14장, '촘촘히'는 장을 더 잘게 나눈다. */
+function densityOptions() {
+  if (state.density === 'compact') return { density: 'compact' };
+  if (state.density === 'detail') return { density: 'detail' };
+  return { density: 'auto' };
+}
 
 const drop = $('#drop');
 const fileInput = $('#fileInput');
@@ -56,10 +69,12 @@ async function handleFile(file) {
   }
   drop.classList.add('is-busy');
   result.classList.remove('is-on');
+  state.lastFile = file;
   setProgress(4, `${file.name} 읽는 중`);
   try {
     const parsed = await parseFile(file, {
       onProgress: ({ percent, message }) => setProgress(percent, message),
+      slideOptions: densityOptions(),
     });
     setProgress(70, '강의 페이지 구성 중');
     const deck = await buildDeck(parsed, { fileName: file.name, fileSize: file.size });
@@ -184,6 +199,34 @@ $('#exportBtn').addEventListener('click', () => {
   download(`${(state.deck.title || 'lecture').replace(/[\\/:*?"<>|]/g, '_')}.html`, html, 'text/html');
   toast('강의 사이트 HTML을 내려받았습니다', 'ok');
 });
+
+/* ---------------------------------------------------------------- 강의 분량 */
+const densityButtons = [...document.querySelectorAll('.chip-btn')];
+function paintDensity() {
+  for (const button of densityButtons) {
+    const on = button.dataset.density === state.density;
+    button.classList.toggle('is-on', on);
+    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  const hint = $('#densityHint');
+  if (hint) {
+    hint.textContent =
+      state.density === 'compact'
+        ? '짧은 표·항목을 묶어 8~14장으로 접습니다 (서식 문서에 좋음)'
+        : state.density === 'detail'
+          ? '문서 구조를 그대로 살려 장을 더 잘게 나눕니다'
+          : '서식·표 문서는 장을 자동으로 접어 강의 분량으로 맞춥니다';
+  }
+}
+densityButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    state.density = button.dataset.density || 'auto';
+    localStorage.setItem('lecpage.density', state.density);
+    paintDensity();
+    if (state.lastFile) handleFile(state.lastFile);
+  });
+});
+paintDensity();
 
 /* ---------------------------------------------------------------- file input */
 drop.addEventListener('click', () => fileInput.click());

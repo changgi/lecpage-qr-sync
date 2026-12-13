@@ -16,6 +16,9 @@ from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = ROOT / "screenshots"
 SHOTS.mkdir(exist_ok=True)
+# 보고용 증빙(v2) — 저장소 밖 deliverables 폴더에도 같은 화면을 남긴다.
+V2 = ROOT.parent / "lecpage-qr-sync-v2" / "screenshots"
+V2.mkdir(parents=True, exist_ok=True)
 PORT = 8788
 BASE = f"http://127.0.0.1:{PORT}"
 
@@ -46,7 +49,16 @@ def start_server():
     raise RuntimeError("relay server did not start")
 
 
-def convert(page, sample, label, shot):
+def shot(page, name):
+    """같은 화면을 저장소와 보고용 폴더 두 곳에 남긴다."""
+    page.screenshot(path=str(SHOTS / name))
+    try:
+        page.screenshot(path=str(V2 / name))
+    except Exception:
+        pass
+
+
+def convert(page, sample, label, shot_name):
     page.goto(f"{BASE}/index.html")
     page.set_input_files("#fileInput", str(ROOT / "samples" / sample))
     page.wait_for_selector("#result.is-on", timeout=120000)
@@ -54,7 +66,7 @@ def convert(page, sample, label, shot):
     slides = int(page.inner_text("#metricSlides"))
     size = page.inner_text("#metricSize")
     meta = page.inner_text("#deckMeta")
-    page.screenshot(path=str(SHOTS / shot), full_page=False)
+    shot(page, shot_name)
     check(f"{label} 변환 — {slides}장 ({size})", slides >= 2, meta)
     return slides
 
@@ -71,22 +83,45 @@ def main():
             presenter.on("pageerror", lambda e: errors.append(str(e)))
 
             counts = {}
-            for sample, label, shot in [
+            for sample, label, shot_name in [
                 ("sample.pdf", "PDF(교재 쪽 렌더링)", "01-convert-pdf.png"),
                 ("sample.pptx", "PPTX(배치 유지)", "02-convert-pptx.png"),
                 ("sample.hwp", "HWP(한글 바이너리)", "03-convert-hwp.png"),
                 ("sample.hwpx", "HWPX(한글 XML)", "04-convert-hwpx.png"),
                 ("sample.docx", "DOCX(워드)", "05-convert-docx.png"),
             ]:
-                counts[sample] = convert(presenter, sample, label, shot)
+                counts[sample] = convert(presenter, sample, label, shot_name)
 
             check("브라우저 콘솔 오류 없음(변환 단계)", not errors, "; ".join(errors[:3]))
+            check(
+                f"서식(HWPX) 문서가 강의 분량으로 접힘 — {counts['sample.hwpx']}장 (기존 43장)",
+                counts["sample.hwpx"] <= 15,
+                f"{counts['sample.hwpx']}장",
+            )
+
+            # ---- 분량 옵션: 촘촘히 나누기가 접기보다 장이 많다
+            presenter.click('.chip-btn[data-density="detail"]')
+            presenter.set_input_files("#fileInput", str(ROOT / "samples" / "sample.hwpx"))
+            presenter.wait_for_selector("#result.is-on", timeout=120000)
+            presenter.wait_for_timeout(1200)
+            detail_slides = int(presenter.inner_text("#metricSlides"))
+            presenter.click('.chip-btn[data-density="compact"]')
+            presenter.set_input_files("#fileInput", str(ROOT / "samples" / "sample.hwpx"))
+            presenter.wait_for_selector("#result.is-on", timeout=120000)
+            presenter.wait_for_timeout(1200)
+            compact_slides = int(presenter.inner_text("#metricSlides"))
+            check(
+                f"‘8~14장으로 접기’가 ‘촘촘히’보다 장이 적다 ({compact_slides}장 < {detail_slides}장)",
+                compact_slides <= 14 and compact_slides <= detail_slides,
+                f"{compact_slides} / {detail_slides}",
+            )
+            presenter.click('.chip-btn[data-density="auto"]')
 
             # ---- 마지막 교재(PDF)로 발표 시작
             presenter.set_input_files("#fileInput", str(ROOT / "samples" / "sample.pdf"))
             presenter.wait_for_selector("#result.is-on", timeout=120000)
             presenter.wait_for_timeout(300)
-            presenter.screenshot(path=str(SHOTS / "06-join-card.png"))
+            shot(presenter, "06-join-card.png")
 
             presenter.click("#startBtn")
             presenter.wait_for_url("**/presenter.html*", timeout=30000)
@@ -108,7 +143,7 @@ def main():
 
             status = presenter.inner_text("#statusText")
             check(f"발표자 상태 표시: {status}", "릴레이" in status or "실시간" in status, status)
-            presenter.screenshot(path=str(SHOTS / "07-presenter.png"))
+            shot(presenter, "07-presenter.png")
 
             # ---- 청중 휴대폰 (390x844 iPhone 크기)
             phone_ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
@@ -123,7 +158,14 @@ def main():
             phone.wait_for_timeout(600)
             title = phone.inner_text("#deckTitle")
             check(f"청중이 QR 주소로 접속해 교재를 받음: “{title}”", len(title) > 3, title)
-            phone.screenshot(path=str(SHOTS / "08-audience.png"))
+            shot(phone, "08-audience.png")
+
+            react_labels = phone.inner_text(".react-bar")
+            check("청중 반응 버튼 오타 수정 — ‘빨라요’", "빨라요" in react_labels and "빠라요" not in react_labels, react_labels.replace("\n", " "))
+
+            # ---- 390px 화면에 가로 넘침이 없어야 한다
+            overflow = phone.evaluate("() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })")
+            check(f"청중 화면(390px) 가로 넘침 없음 ({overflow['sw']}/{overflow['cw']})", overflow["sw"] <= overflow["cw"] + 1, overflow)
 
             before = phone.inner_text("#pagePill")
 
@@ -137,7 +179,7 @@ def main():
             sync_ms = (time.time() - t0) * 1000
             after = phone.inner_text("#pagePill")
             check(f"발표자 → 청중 페이지 동기화 {before} → {after} ({sync_ms:.0f}ms)", after != before and sync_ms < 4000, after)
-            phone.screenshot(path=str(SHOTS / "09-audience-synced.png"))
+            shot(phone, "09-audience-synced.png")
 
             # ---- 청중 반응이 발표자에게 보이는가
             phone.click('.react-btn[data-k="like"]')
@@ -158,8 +200,8 @@ def main():
                 "() => document.querySelector('#questionList')?.textContent?.includes('보존기간')", timeout=8000
             )
             check("익명 질문이 발표자 화면에 도착", True)
-            presenter.screenshot(path=str(SHOTS / "10-presenter-live.png"))
-            phone.screenshot(path=str(SHOTS / "11-audience-question.png"))
+            shot(presenter, "10-presenter-live.png")
+            shot(phone, "11-audience-question.png")
 
             # ---- 자유 열람 모드
             presenter.click("#lockBtn")
@@ -172,9 +214,81 @@ def main():
             presenter.click("#qrBtn")
             presenter.wait_for_selector(".qr-overlay", timeout=5000)
             presenter.wait_for_timeout(400)
-            presenter.screenshot(path=str(SHOTS / "12-qr-overlay.png"))
+            shot(presenter, "12-qr-overlay.png")
             check("QR 확대 오버레이가 뜬다", presenter.is_visible(".qr-overlay"))
             presenter.keyboard.press("Escape")
+
+            # ---- 한 줄 소감 → 발표자 사이드 목록
+            phone.click("#noteBtn")
+            phone.fill("#nText", "예시가 이해에 큰 도움이 됐어요 #유익해요")
+            phone.click("#nSend")
+            presenter.wait_for_function(
+                "() => document.querySelector('#noteList')?.textContent?.includes('도움이 됐어요')", timeout=8000
+            )
+            check("한 줄 소감이 발표자 화면 소감 목록에 도착", True)
+
+            # ---- 라이브 보드 (질문·소감·키워드 월)
+            presenter.click("#boardBtn")
+            presenter.wait_for_selector(".live-board", timeout=5000)
+            presenter.wait_for_timeout(700)
+            board_text = presenter.inner_text(".live-board")
+            check("라이브 보드가 열리고 질문·소감이 카드로 뜬다", "보존기간" in board_text and "도움이 됐어요" in board_text, board_text[:160])
+            cloud = presenter.eval_on_selector(".lb-cloud", "el => el.innerText")
+            check(f"키워드 월에 단어가 뜬다: {cloud.splitlines()[:4]}", len(cloud.strip()) > 0, cloud)
+            shot(presenter, "13-live-board.png")
+            presenter.keyboard.press("Escape")
+            presenter.wait_for_selector(".live-board", state="detached", timeout=5000)
+            check("Esc로 라이브 보드가 닫힌다", True)
+
+            # ---- 인트로 카운트다운 (발표자·청중 동시)
+            presenter.click("#introBtn")
+            presenter.wait_for_selector(".intro-overlay", timeout=5000)
+            phone.wait_for_selector(".intro-overlay", timeout=8000)
+            presenter.wait_for_timeout(900)
+            count = presenter.inner_text(".intro-count")
+            check(f"발표자 인트로 카운트다운 표시({count})", count.strip().isdigit(), count)
+            check("청중 휴대폰에도 같은 인트로가 뜬다", phone.is_visible(".intro-overlay"))
+            shot(presenter, "14-intro-countdown.png")
+            shot(phone, "15-intro-audience.png")
+            presenter.wait_for_selector(".intro-overlay", state="detached", timeout=12000)
+            check("인트로가 끝나면 자동으로 사라진다", presenter.query_selector(".intro-overlay") is None)
+
+            # ---- 리포트 내려받기 (Markdown)
+            with presenter.expect_download(timeout=15000) as dl_info:
+                presenter.click("#reportMdBtn")
+            download = dl_info.value
+            path = download.path()
+            report_text = pathlib.Path(path).read_text(encoding="utf-8")
+            check(
+                "리포트(Markdown) 1클릭 다운로드",
+                "강의 리포트" in report_text and "## 질문" in report_text and "보존기간" in report_text,
+                report_text[:120],
+            )
+            check("리포트에 소감·키워드가 들어간다", "도움이 됐어요" in report_text and "## 키워드" in report_text)
+            (SHOTS / "lecture-report-sample.md").write_text(report_text, encoding="utf-8")
+            (V2 / "lecture-report-sample.md").write_text(report_text, encoding="utf-8")
+
+            with presenter.expect_download(timeout=15000) as dl_info2:
+                presenter.click("#reportHtmlBtn")
+            html_path = dl_info2.value.path()
+            report_html = pathlib.Path(html_path).read_text(encoding="utf-8")
+            check("리포트(HTML)도 1클릭 다운로드", "<!DOCTYPE html>" in report_html and "강의 리포트" in report_html)
+            (V2 / "lecture-report-sample.html").write_text(report_html, encoding="utf-8")
+
+            # ---- 390px 발표자 화면
+            narrow = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+            narrow_page = narrow.new_page()
+            narrow_errors = []
+            narrow_page.on("pageerror", lambda e: narrow_errors.append(str(e)))
+            narrow_page.goto(presenter.url)
+            narrow_page.wait_for_selector(".pres-canvas__inner .slide-pdf, .pres-canvas__inner .slide-outline", timeout=60000)
+            narrow_page.wait_for_timeout(900)
+            n_overflow = narrow_page.evaluate("() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })")
+            check(f"발표자 화면(390px) 가로 넘침 없음 ({n_overflow['sw']}/{n_overflow['cw']})", n_overflow["sw"] <= n_overflow["cw"] + 1, n_overflow)
+            check("발표자 화면(390px) 콘솔 오류 없음", not narrow_errors, "; ".join(narrow_errors[:3]))
+            narrow_page.screenshot(path=str(SHOTS / "16-presenter-390.png"))
+            narrow_page.screenshot(path=str(V2 / "16-presenter-390.png"))
+            narrow.close()
 
             # ---- 청중 화면 오류
             check("청중 화면 콘솔 오류 없음", not phone_errors, "; ".join(phone_errors[:3]))

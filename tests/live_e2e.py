@@ -10,6 +10,15 @@ RELAY = "https://lecpage-relay.onrender.com"
 results = []
 
 
+def relay_version():
+    import json, urllib.request
+    try:
+        with urllib.request.urlopen(RELAY + "/api/health", timeout=60) as r:
+            return json.load(r).get("version")
+    except Exception:
+        return None
+
+
 def check(name, ok, detail=""):
     results.append(ok)
     print(("  ✓ " if ok else "  ✗ ") + name + (f" — {detail}" if detail and not ok else ""))
@@ -32,6 +41,9 @@ with sync_playwright() as p:
     badge = page.inner_text("#relayBadge")
     check(f"Pages 앱이 Render 릴레이를 인식: “{badge}” ({(time.time()-t0):.1f}s)", True)
     check("릴레이 연결됨 표시", "연결" in badge, badge)
+
+    version_meta = page.get_attribute('meta[name="lecpage-version"]', "content")
+    check(f"배포판 버전 표식 = v3 ({version_meta})", version_meta == "3.0.0", version_meta)
 
     page.set_input_files("#fileInput", str(ROOT / "samples" / "sample.pdf"))
     page.wait_for_selector("#result.is-on", timeout=120000)
@@ -97,8 +109,28 @@ with sync_playwright() as p:
         text = _p.Path(dl.value.path()).read_text(encoding="utf-8")
         check("배포판 리포트(MD) 다운로드", "강의 리포트" in text, text[:80])
         page.screenshot(path=str(SHOTS / "live-v2-board.png"))
+
+        # v3 — 아카이브 HTML(오프라인)도 배포판에서 만들어진다
+        with page.expect_download(timeout=30000) as dl2:
+            page.click("#archiveBtn")
+        archive = _p.Path(dl2.value.path()).read_text(encoding="utf-8")
+        check("배포판 아카이브 HTML 다운로드", "lecpage-export" in archive and "href=\"http" not in archive)
+
+        # v3 — 하이라이트는 릴레이 3.0 이상이어야 청중에게 간다
+        rv = relay_version()
+        if rv and int(str(rv).split(".")[0]) >= 3:
+            page.keyboard.press("p")
+            page.wait_for_timeout(300)
+            page.click('#stage [data-spot="1"]')
+            phone.wait_for_function(
+                "() => document.querySelectorAll('.aud-slide [data-spot].is-spot').length === 1", timeout=12000
+            )
+            check("배포판 발표자 하이라이트 → 청중 화면", phone.is_visible("#spotNote"))
+            page.screenshot(path=str(SHOTS / "live-v3-highlight.png"))
+        else:
+            print(f"  · 릴레이가 v{rv} — 하이라이트 전파 검사는 SKIP (릴레이 v3 재배포 뒤 자동 검사)")
     else:
-        print("  · 배포판은 아직 v1 — 라이브 보드·인트로·리포트 검사는 SKIP (푸시 후 자동 검사)")
+        print("  · 배포판은 아직 v2 미만 — 라이브 보드·인트로·리포트 검사는 SKIP")
 
     check("브라우저 오류 없음", not errs, "; ".join(errs[:3]))
     b.close()

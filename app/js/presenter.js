@@ -9,6 +9,7 @@ import { LiveBoard } from './board.js';
 import { playIntro } from './intro.js';
 import { buildReport } from './report.js';
 import { renderStaticHtml } from './export.js';
+import { packSpot, packIntro } from './compat.js';
 
 const params = new URLSearchParams(location.search);
 const roomCode = (params.get('room') || uid(4)).toUpperCase();
@@ -394,7 +395,11 @@ function clearSpot({ broadcast = true } = {}) {
   state.spot = null;
   applySpot(stage, null);
   updateSpotChip();
-  if (had && broadcast) state.sync?.send({ t: 'spot', page: state.page, index: null });
+  if (had && broadcast) {
+    state.sync?.send({ t: 'spot', page: state.page, index: null });
+    // 옛 릴레이 호환 — 발표자 공지 통로로도 보낸다(청중이 알아본다).
+    state.sync?.send({ t: 'say', text: packSpot(state.page, -1) });
+  }
 }
 
 function markSpot(index, label) {
@@ -407,6 +412,8 @@ function markSpot(index, label) {
   applySpot(stage, index);
   updateSpotChip();
   state.sync?.send({ t: 'spot', page: state.page, index, label });
+  // 옛 릴레이도 짚은 줄을 청중에게 보낸다(릴레이 빌드와 상관없이 동작).
+  state.sync?.send({ t: 'say', text: packSpot(state.page, index) });
 }
 
 function updateSpotChip() {
@@ -433,6 +440,8 @@ function startIntro(seconds = 5) {
     meta: `${state.deck?.slides.length || 0}장 · ${new Date().toLocaleDateString('ko-KR')}`,
   });
   state.sync?.send({ t: 'intro', seconds, title: deckTitle });
+  // 옛 릴레이는 intro를 중계하지 않는다 — 공지 통로로 같은 신호를 한 번 더 보낸다.
+  state.sync?.send({ t: 'say', text: packIntro(seconds, deckTitle) });
 }
 
 /* ---------------------------------------------------------------- 리포트 */

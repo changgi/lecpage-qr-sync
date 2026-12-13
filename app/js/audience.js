@@ -3,6 +3,7 @@ import { $, toast } from './util.js';
 import { resolveRelay, Sync } from './sync.js';
 import { renderSlide, applySpot } from './render.js';
 import { playIntro } from './intro.js';
+import { unpack as unpackCompat } from './compat.js';
 
 const params = new URLSearchParams(location.search);
 const room = (params.get('r') || params.get('room') || '').toUpperCase();
@@ -22,6 +23,7 @@ const state = {
   audienceCount: 0,
   myReactions: 0,
   spot: null,
+  introShownAt: 0,
 };
 
 const stage = $('#stage');
@@ -139,6 +141,26 @@ function escape(text = '') {
   return String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
+/** 옛 릴레이의 공지 통로로 온 하이라이트 — 지금 장이면 그 자리에 표시한다. */
+function applyCompatSpot(compat) {
+  if (compat.index < 0) {
+    state.spot = null;
+    applySpot(stage, null);
+    updateSpotNote();
+    return;
+  }
+  const same = state.spot && state.spot.page === compat.page && state.spot.index === compat.index;
+  const el = compat.page === state.page ? stage.querySelector(`[data-spot="${compat.index}"]`) : null;
+  const fallbackLabel = (el?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 46);
+  state.spot = {
+    page: compat.page,
+    index: compat.index,
+    label: same && state.spot.label ? state.spot.label : fallbackLabel,
+  };
+  if (compat.page === state.page) applySpot(stage, compat.index);
+  updateSpotNote();
+}
+
 /* ---------------------------------------------------------------- sync */
 function onMessage(msg) {
   if (msg.t === 'state') {
@@ -170,17 +192,40 @@ function onMessage(msg) {
     return;
   }
   if (msg.t === 'say') {
+    // 옛 릴레이 호환 신호 — 공지 통로에 실려 온 하이라이트·인트로.
+    const compat = unpackCompat(msg.text);
+    if (compat?.kind === 'spot') {
+      applyCompatSpot(compat);
+      return;
+    }
+    if (compat?.kind === 'intro') {
+      if (Date.now() - state.introShownAt > 3000) {
+        state.introShownAt = Date.now();
+        playIntro({
+          title: compat.title || state.deck?.title || '',
+          subtitle: '곧 시작합니다 · 지금 화면에 함께 있습니다',
+          seconds: compat.seconds,
+          room,
+          meta: `${state.deck?.slides.length || 0}장`,
+        });
+        if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
+      }
+      return;
+    }
     toast(msg.text);
   }
   if (msg.t === 'intro') {
-    playIntro({
-      title: msg.title || state.deck?.title || '',
-      subtitle: '곧 시작합니다 · 지금 화면에 함께 있습니다',
-      seconds: msg.seconds || 5,
-      room,
-      meta: `${state.deck?.slides.length || 0}장`,
-    });
-    if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
+    if (Date.now() - state.introShownAt > 3000) {
+      state.introShownAt = Date.now();
+      playIntro({
+        title: msg.title || state.deck?.title || '',
+        subtitle: '곧 시작합니다 · 지금 화면에 함께 있습니다',
+        seconds: msg.seconds || 5,
+        room,
+        meta: `${state.deck?.slides.length || 0}장`,
+      });
+      if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
+    }
   }
 }
 

@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/server.mjs",
     "start:lan": "node server/server.mjs --port 8787",
-    "test": "node tests/relay.test.mjs && node tests/parsers.test.mjs && node tests/structure.test.mjs && node tests/report.test.mjs && node tests/export.test.mjs",
+    "test": "node tests/relay.test.mjs && node tests/parsers.test.mjs && node tests/structure.test.mjs && node tests/report.test.mjs && node tests/export.test.mjs && node tests/compat.test.mjs",
     "test:e2e": "python3 tests/e2e.py"
   },
   "dependencies": {

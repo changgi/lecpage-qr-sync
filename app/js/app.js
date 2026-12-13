@@ -113,11 +113,13 @@ function showResult(deck) {
 }
 
 /* ---------------------------------------------------------------- room + QR */
+// QR이 촘촘해지지 않도록, 설정 파일이 이미 아는 릴레이는 주소에 넣지 않는다.
 function joinUrlFor(room) {
   const base = new URL('audience.html', location.href);
   base.searchParams.set('r', room);
   const relay = resolveRelay();
-  if (relay && relay !== location.origin) base.searchParams.set('relay', relay);
+  const configured = (window.LECPAGE_RELAY || '').replace(/\/$/, '');
+  if (relay && relay !== location.origin && relay !== configured) base.searchParams.set('relay', relay);
   return base.toString();
 }
 

@@ -49,7 +49,8 @@ async function loadDeck() {
 function joinUrl() {
   const url = new URL('audience.html', location.href);
   url.searchParams.set('r', roomCode);
-  if (relay && relay !== location.origin) url.searchParams.set('relay', relay);
+  const configured = (window.LECPAGE_RELAY || '').replace(/\/$/, '');
+  if (relay && relay !== location.origin && relay !== configured) url.searchParams.set('relay', relay);
   return url.toString();
 }
 

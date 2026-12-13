@@ -1,0 +1,15 @@
+{
+  "name": "lecture-page",
+  "version": "1.0.0",
+  "title": "강의 페이지 — 교재를 참여형 강의로, QR로 한 화면에",
+  "description": "PDF·PPTX·DOCX·HWP·HWPX 교재를 장 단위 참여형 강의 페이지로 바꾸고, QR로 청중 화면을 발표자와 실시간 동기화한다.",
+  "entry": "SKILL.md",
+  "scripts": [
+    { "path": "scripts/lecture_page.py", "purpose": "교재 변환·단일 HTML 내보내기·릴레이 기동·deck 점검", "args": "convert|export|check|serve|doctor" },
+    { "path": "tests/verify_lecture_page.py", "purpose": "12관문 검증 하네스" }
+  ],
+  "gates": 12,
+  "verified": { "relay": "15/15", "parsers": "8/8", "browser_e2e": "20/20", "live_e2e": "배포 주소 검증" },
+  "requires": ["node>=18", "python>=3.10", "playwright", "chromium"],
+  "source": "https://github.com/changgi/lecpage-qr-sync"
+}

@@ -18,7 +18,7 @@
 | 인트로 | 없음 | 5초 카운트다운(발표자·청중 동시), 키네틱 제목 |
 | 리포트 | 없음 | 질문·반응·퀴즈·키워드·다음에 볼 것 → **MD/HTML 1클릭** |
 | 청중 화면(390px) | 아래 여백 큼, 버튼 56px | 참여 현황 4칸·버튼 64px·텍스트 16px·가로 넘침 0 |
-| 테스트 | 15+8+20+10 | **20+8+16+13+36+10**(=103) |
+| 테스트 | 15+8+20+10 | **20+8+16+13+37+10**(=104) |
 
 ## 2. 테스트 결과 (전부 실제 실행)
 
@@ -28,7 +28,7 @@
 | 파서·구조화(HWP) | `node tests/parsers.test.mjs` | **8/8** |
 | 서식 문서 스마트 병합 | `node tests/structure.test.mjs` | **16/16** |
 | 강의 리포트·키워드 | `node tests/report.test.mjs` | **13/13** |
-| 브라우저 E2E(발표자+청중) | `python3 tests/e2e.py` | **36/36** |
+| 브라우저 E2E(발표자+청중) | `python3 tests/e2e.py` | **37/37** |
 | 정적 앱 + 별도 릴레이 | `python3 tests/static_e2e.py` | **10/10** |
 | 배포 주소 E2E(현재 v1) | `python3 tests/live_e2e.py` | **10/10** |
 | 툴킷 하네스 | `python3 toolkit-integration/skills/lecture-page/tests/verify_lecture_page.py --app .` | **17/17** |

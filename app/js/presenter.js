@@ -24,7 +24,11 @@ const state = {
   checks: {},
   totals: null,
   questions: [],
+  notes: [],
+  totals: null,
+  audiencePeak: 0,
   startedAt: Date.now(),
+  board: null,
 };
 
 const stage = $('#stage');
@@ -154,7 +158,7 @@ function onMessage(msg) {
     case 'state': {
       if (typeof msg.audience === 'number') {
         $('#audienceCount').textContent = msg.audience;
-        state.audiencePeak = Math.max(state.audiencePeak, msg.audience);
+        state.audiencePeak = Math.max(state.audiencePeak || 0, Number(msg.audience) || 0);
         updateBoardData();
       }
       // Another presenter (or a re-connect) advanced the deck.
@@ -170,7 +174,7 @@ function onMessage(msg) {
     }
     case 'totals': {
       state.totals = msg;
-      if (typeof msg.audience === 'number') state.audiencePeak = Math.max(state.audiencePeak, msg.audience);
+      if (typeof msg.audience === 'number') state.audiencePeak = Math.max(state.audiencePeak || 0, msg.audience);
       for (const [k, v] of Object.entries(msg.reactions || {})) {
         const cell = document.querySelector(`[data-k="${k}"]`);
         if (cell) cell.textContent = v;

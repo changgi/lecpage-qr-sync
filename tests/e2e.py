@@ -265,6 +265,11 @@ def main():
                 report_text[:120],
             )
             check("리포트에 소감·키워드가 들어간다", "도움이 됐어요" in report_text and "## 키워드" in report_text)
+            check(
+                "리포트의 최대 참여 인원이 실제 접속(1명)과 맞는다",
+                "최대 1명" in report_text,
+                [l for l in report_text.splitlines() if "참여:" in l][:1],
+            )
             (SHOTS / "lecture-report-sample.md").write_text(report_text, encoding="utf-8")
             (V2 / "lecture-report-sample.md").write_text(report_text, encoding="utf-8")
 

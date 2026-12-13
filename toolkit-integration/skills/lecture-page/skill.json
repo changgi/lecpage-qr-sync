@@ -21,7 +21,7 @@
     "parsers": "8/8",
     "structure": "16/16",
     "report": "13/13",
-    "browser_e2e": "36/36",
+    "browser_e2e": "37/37",
     "static_e2e": "10/10"
   },
   "requires": [

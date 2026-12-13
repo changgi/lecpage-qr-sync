@@ -46,13 +46,13 @@ npm start            # http://localhost:8787, 같은 Wi-Fi는 http://192.168.x.x
 - 앱: **https://changgi.github.io/lecpage-qr-sync/** (GitHub Pages, 정적)
 - 릴레이: **https://lecpage-relay.onrender.com** (Render 무료, WebSocket/SSE + 교재 보관)
 
-공개 주소에서 실측한 값(2026-12-14):
+공개 주소에서 실측한 값(2026-12-14 · 현재 배포본은 v1, v2는 푸시 후 반영):
 
 | 항목 | 결과 |
 | --- | --- |
 | Pages 앱이 릴레이 인식 | 1.1s (콜드스타트 후) |
 | PDF 4장 변환 | 통과 |
-| 발표자 → 청중 동기화 | **20ms** |
+| 발표자 → 청중 동기화 | **16ms** |
 | 청중 반응 집계 | 통과 |
 | 늦게 접속한 청중 | 현재 장부터 |
 
@@ -70,7 +70,7 @@ npm start            # http://localhost:8787, 같은 Wi-Fi는 http://192.168.x.x
 | 청중 반응 버튼 | `⚡ 빠라요`(오타) | **`⚡ 빨라요`** |
 | 청중 화면(390px) | 아래가 비고 버튼이 작음 | 참여 현황 4칸 · 버튼 64px · 가로 넘침 0 |
 | 발표자 화면 | 반응·질문만 | **라이브 보드**·**5초 인트로**·**리포트 MD/HTML** |
-| 테스트 | 15 + 8 + 20 + 10 | **20 + 8 + 16 + 13 + 36 + 10** |
+| 테스트 | 15 + 8 + 20 + 10 | **20 + 8 + 16 + 13 + 37 + 10** |
 
 ![라이브 보드 — 질문·한 줄 소감·키워드 월](docs/screenshots/live-board.png)
 
@@ -112,7 +112,7 @@ node tests/relay.test.mjs      # 20/20 — 동기화·반응·질문·소감(kin
 node tests/parsers.test.mjs    #  8/8  — HWP 복합파일/압축/한글 텍스트/구조화
 node tests/structure.test.mjs  # 16/16 — 서식 문서 스마트 병합(8~15장)·데이터 보존·분량 옵션
 node tests/report.test.mjs     # 13/13 — 리포트 MD/HTML·키워드·이스케이프
-python3 tests/e2e.py           # 36/36 — 실제 브라우저 두 대: 변환 5형식 + 동기화 + 보드·인트로·리포트·390px
+python3 tests/e2e.py           # 37/37 — 실제 브라우저 두 대: 변환 5형식 + 동기화 + 보드·인트로·리포트·390px
 python3 tests/static_e2e.py    # 10/10 — 정적 앱(다른 출처) + 별도 릴레이(배포 구조 그대로)
 python3 tests/live_e2e.py      # 10/10 — 배포된 공개 주소(Pages+Render)로 같은 검증
 ```

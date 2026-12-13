@@ -62,9 +62,9 @@ server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`));
 try {
   const info = await health();
   check('서버 기동 · /api/health 200', () => assert.equal(info.ok, true));
-  check(`릴레이 버전 2.0.0 이상 (${info.version || '없음'})`, () => {
+  check(`릴레이 버전 3.0.0 이상 (${info.version || '없음'})`, () => {
     assert.equal(typeof info.version, 'string');
-    assert.ok(Number(info.version.split('.')[0]) >= 2, `버전 ${info.version}`);
+    assert.ok(Number(info.version.split('.')[0]) >= 3, `버전 ${info.version}`);
   });
 
   // --- room sync over WebSocket
@@ -134,6 +134,51 @@ try {
   await sleep(300);
   const introFromAudience = presenter.inbox.filter((m) => m.t === 'intro').length;
   check('청중은 인트로를 띄울 수 없다(권한 가드)', () => assert.equal(introFromAudience, 0));
+
+  // --- v3: 퀴즈 응답이 실시간 집계된다(발표자 화면·보드의 막대그래프 재료)
+  audience.send({ t: 'quiz', slide: 's6', choice: '1' });
+  audience.send({ t: 'quiz', slide: 's6', choice: '1' });
+  audience.send({ t: 'quiz', slide: 's6', choice: '0' });
+  const quizTotals = await waitFor(
+    presenter.inbox,
+    (m) => m.t === 'totals' && m.quiz?.s6?.['1'] === 2 && m.quiz?.s6?.['0'] === 1
+  );
+  check('퀴즈 응답이 선택지별로 집계된다 (B 2 · A 1)', () => {
+    assert.ok(quizTotals, '퀴즈 집계 없음');
+    assert.equal(quizTotals.quiz.s6['1'], 2);
+    assert.equal(quizTotals.quiz.s6['0'], 1);
+  });
+
+  // --- v3: 발표자가 짚은 줄(spot)이 청중 화면으로 간다
+  presenter.send({ t: 'goto', page: 4, mode: 'sync' });
+  await waitFor(audience.inbox, (m) => m.t === 'state' && m.page === 4);
+  presenter.send({ t: 'spot', page: 4, index: 2, label: '근거와 검토자를 함께 남긴다' });
+  const spotState = await waitFor(audience.inbox, (m) => m.t === 'state' && m.spot?.index === 2);
+  check('발표자가 짚은 줄이 청중에게 전달된다', () => {
+    assert.ok(spotState, 'spot 신호 없음');
+    assert.equal(spotState.spot.page, 4);
+    assert.equal(spotState.spot.label, '근거와 검토자를 함께 남긴다');
+  });
+
+  const spotLate = await connect('T1EST', 'audience');
+  const spotLateState = await waitFor(spotLate.inbox, (m) => m.t === 'state' && m.spot);
+  check('늦게 들어온 청중도 지금 짚고 있는 줄을 본다', () => {
+    assert.ok(spotLateState, '늦은 접속에 spot 없음');
+    assert.equal(spotLateState.spot.index, 2);
+  });
+  spotLate.ws.close();
+
+  audience.send({ t: 'spot', page: 4, index: 0, label: '청중이 보낸 가짜 강조' });
+  await sleep(250);
+  const lastSpot = [...audience.inbox].reverse().find((m) => m.t === 'state' && m.spot);
+  check('청중은 하이라이트를 바꿀 수 없다(권한 가드)', () => assert.equal(lastSpot.spot.index, 2));
+
+  presenter.send({ t: 'goto', page: 5 });
+  const spotCleared = await waitFor(audience.inbox, (m) => m.t === 'state' && m.page === 5);
+  check('장을 넘기면 하이라이트가 지워진다', () => assert.equal(spotCleared.spot, null));
+
+  presenter.send({ t: 'goto', page: 0 });
+  await sleep(120);
 
   // --- check (participation toggle)
   audience.send({ t: 'check', slide: 's4', done: true });

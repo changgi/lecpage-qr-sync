@@ -47,7 +47,7 @@ function newRoom(code) {
     code,
     deck: null,
     deckRev: 0,
-    state: { page: 0, mode: 'sync', rev: 0, ts: Date.now() },
+    state: { page: 0, mode: 'sync', rev: 0, ts: Date.now(), spot: null },
     reactions: { like: 0, lost: 0, fast: 0, slow: 0, clap: 0 },
     questions: [],
     checks: new Map(), // slideId -> Set(clientId)
@@ -158,6 +158,8 @@ function roomSnapshot(room) {
     hasDeck: !!room.deck,
     audience: [...room.clients].filter((c) => c.role !== 'presenter').length,
     presenters: [...room.clients].filter((c) => c.role === 'presenter').length,
+    // 발표자가 지금 짚고 있는 줄 — 늦게 들어온 청중도 같은 곳을 본다.
+    spot: room.state.spot || null,
     ts: room.state.ts,
   };
 }
@@ -211,10 +213,33 @@ function applyEvent(room, msg, client) {
       if (!Number.isFinite(page)) return;
       room.state.page = Math.max(0, Math.round(page));
       room.state.mode = msg.mode === 'free' ? 'free' : room.state.mode;
+      // 장을 넘기면 이전 장의 하이라이트는 의미가 없다.
+      if (room.state.spot && room.state.spot.page !== room.state.page) room.state.spot = null;
       room.state.rev++;
       room.state.ts = Date.now();
       broadcast(room, roomSnapshot(room));
       persistSoon();
+      return;
+    }
+    case 'spot': {
+      // 발표자가 짚은 줄(하이라이트) — 번호 하나만 나르므로 가볍다.
+      if (client.role !== 'presenter') return;
+      const raw = msg.index;
+      const index = raw === null || raw === undefined || raw === '' ? null : Math.max(0, Math.round(Number(raw)));
+      if (index === null) {
+        room.state.spot = null;
+      } else if (!Number.isFinite(index)) {
+        return;
+      } else {
+        room.state.spot = {
+          page: Math.max(0, Math.round(Number(msg.page) || 0)),
+          index,
+          label: String(msg.label || '').slice(0, 80),
+          ts: Date.now(),
+        };
+      }
+      room.state.ts = Date.now();
+      broadcast(room, roomSnapshot(room));
       return;
     }
     case 'mode': {
@@ -343,7 +368,7 @@ const server = http.createServer(async (req, res) => {
     json(res, 200, {
       ok: true,
       service: 'lecpage-relay',
-      version: '2.0.0',
+      version: '3.0.0',
       rooms: rooms.size,
       uptime: Math.round(process.uptime()),
       now: Date.now(),

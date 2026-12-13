@@ -2,12 +2,13 @@
 import { $, uid, toast, formatTime, download } from './util.js';
 import { loadDeckLocal, saveDeckLocal } from './deck.js';
 import { resolveRelay, Sync } from './sync.js';
-import { renderSlide, slideLabel } from './render.js';
+import { renderSlide, slideLabel, spotFromEvent, applySpot } from './render.js';
 import { drawQr } from './qr.js';
 import { demoDeck } from './demo.js';
 import { LiveBoard } from './board.js';
 import { playIntro } from './intro.js';
 import { buildReport } from './report.js';
+import { renderStaticHtml } from './export.js';
 
 const params = new URLSearchParams(location.search);
 const roomCode = (params.get('room') || uid(4)).toUpperCase();
@@ -25,10 +26,13 @@ const state = {
   totals: null,
   questions: [],
   notes: [],
-  totals: null,
   audiencePeak: 0,
   startedAt: Date.now(),
   board: null,
+  highlightMode: false,
+  spot: null,
+  quizOpen: false,
+  version: '3.0.0',
 };
 
 const stage = $('#stage');
@@ -69,33 +73,90 @@ function renderCurrent() {
   stage.appendChild(renderSlide(slide, state.deck));
   $('#pagePill').textContent = `${state.page + 1} / ${state.deck.slides.length}`;
   $('.pres-title').textContent = state.deck.title;
+  applySpot(stage, state.spot && state.spot.page === state.page ? state.spot.index : null);
   renderQuizResult();
   [...document.querySelectorAll('.strip-thumb')].forEach((el, i) =>
     el.classList.toggle('is-current', i === state.page)
   );
 }
 
-// 퀴즈 장에서 응답 분포를 막대로 보여준다.
+// 퀴즈 장에서 응답 분포를 막대로 보여준다 — 사이드 패널 + 강의장이 같이 보는 큰 그래프.
+function quizCounts(slide) {
+  return (slide && state.totals?.quiz?.[slide.id]) || {};
+}
+
+function quizRowsFor(slide) {
+  const counts = quizCounts(slide);
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const max = Math.max(1, ...Object.values(counts));
+  return {
+    total,
+    rows: (slide.quiz?.options || []).map((text, i) => {
+      const count = counts[String(i)] || 0;
+      return {
+        key: String.fromCharCode(65 + i),
+        text,
+        count,
+        percent: total ? Math.round((count / total) * 100) : 0,
+        width: total ? Math.max(count ? 4 : 0, Math.round((count / max) * 100)) : 0,
+        correct: Number(slide.quiz?.answer) === i,
+      };
+    }),
+  };
+}
+
 function renderQuizResult() {
   const block = $('#quizBlock');
+  const live = $('#quizLive');
   const slide = state.deck?.slides[state.page];
-  if (!slide || slide.kind !== 'quiz' || !slide.quiz) {
-    block.style.display = 'none';
+  const isQuiz = !!(slide && slide.kind === 'quiz' && slide.quiz);
+  if (block) block.style.display = isQuiz ? 'block' : 'none';
+  if (live) live.hidden = !isQuiz;
+  if (!isQuiz) {
+    updateBoardData();
     return;
   }
-  block.style.display = 'block';
-  const counts = state.totals?.quiz?.[slide.id] || {};
-  const total = Object.values(counts).reduce((a, b) => a + b, 0) || 1;
-  $('#quizResult').innerHTML = slide.quiz.options
-    .map((opt, i) => {
-      const n = counts[String(i)] || 0;
-      return `<div class="quiz-result__row">
-        <span style="width:14px">${String.fromCharCode(65 + i)}</span>
-        <span class="quiz-result__bar"><i style="width:${Math.round((n / total) * 100)}%"></i></span>
-        <span class="quiz-result__count">${n}</span>
-      </div>`;
-    })
-    .join('');
+
+  const { total, rows } = quizRowsFor(slide);
+  const compact = $('#quizResult');
+  if (compact) {
+    compact.innerHTML = rows
+      .map(
+        (row) => `<div class="quiz-result__row${row.correct ? ' is-correct' : ''}">
+        <span style="width:14px">${row.key}</span>
+        <span class="quiz-result__bar"><i style="width:${row.percent}%"></i></span>
+        <span class="quiz-result__count">${row.count}</span>
+      </div>`
+      )
+      .join('');
+  }
+
+  if (live) {
+    live.classList.toggle('is-open', !!state.quizOpen);
+    live.querySelector('#quizLiveQ').textContent = slide.quiz.question || slide.title || '';
+    live.querySelector('#quizLiveTotal').textContent = total ? `${total}명 응답 · 실시간` : '응답을 기다리는 중';
+    live.querySelector('#quizLiveBars').innerHTML = rows
+      .map(
+        (row) => `<div class="quiz-live__row${row.correct ? ' is-correct' : ''}" data-opt="${row.key}">
+          <span class="quiz-live__key">${row.key}</span>
+          <span class="quiz-live__text">${escape(row.text)}</span>
+          <span class="quiz-live__track"><i style="width:${row.width}%"></i></span>
+          <b class="quiz-live__pct">${row.percent}%</b>
+        </div>`
+      )
+      .join('');
+    live.querySelector('#quizLiveSegments').innerHTML = rows
+      .map((row) => {
+        const weight = row.count || 0.12;
+        return `<span class="quiz-live__seg${row.correct ? ' is-correct' : ''}${row.count ? '' : ' is-zero'}"
+          style="flex:${weight} 1 0" title="${escape(row.text)}">${row.count ? `${row.key} ${row.percent}%` : row.key}</span>`;
+      })
+      .join('');
+    const toggle = live.querySelector('#quizLiveToggle');
+    if (toggle) toggle.textContent = state.quizOpen ? '접기' : '자세히';
+    live.classList.toggle('has-answers', total > 0);
+  }
+  updateBoardData();
 }
 
 function buildStrip() {
@@ -120,6 +181,10 @@ function goto(page, { broadcast = true } = {}) {
   const next = Math.max(0, Math.min(state.deck.slides.length - 1, page));
   const changed = next !== state.page;
   state.page = next;
+  if (state.spot && state.spot.page !== next) {
+    state.spot = null;
+    updateSpotChip();
+  }
   renderCurrent();
   if (broadcast) sendState();
   if (changed) history.replaceState(null, '', `?${params.toString()}`);
@@ -160,6 +225,12 @@ function onMessage(msg) {
         $('#audienceCount').textContent = msg.audience;
         state.audiencePeak = Math.max(state.audiencePeak || 0, Number(msg.audience) || 0);
         updateBoardData();
+      }
+      // 다른 발표자 기기(또는 재접속)가 짚은 줄도 같이 본다.
+      if (msg.spot !== undefined) {
+        state.spot = msg.spot;
+        applySpot(stage, state.spot && state.spot.page === state.page ? state.spot.index : null);
+        updateSpotChip();
       }
       // Another presenter (or a re-connect) advanced the deck.
       if (msg.rev > state.rev && msg.page !== state.page) {
@@ -205,7 +276,13 @@ function onMessage(msg) {
     }
     case 'intro': {
       // 다른 발표자 기기(또는 재접속)에서 띄운 인트로도 같은 화면으로 보여 준다.
-      playIntro({ title: msg.title || state.deck?.title || '', subtitle: '휴대폰으로 QR을 찍으면 함께 시작합니다', seconds: msg.seconds || 5 });
+      playIntro({
+        title: msg.title || state.deck?.title || '',
+        subtitle: '휴대폰으로 QR을 찍으면 함께 시작합니다',
+        seconds: msg.seconds || 5,
+        room: roomCode,
+        meta: `${state.deck?.slides.length || 0}장`,
+      });
       return;
     }
     default:
@@ -265,12 +342,14 @@ function renderNotes() {
 
 function updateBoardData() {
   if (!state.board) return;
+  const slide = state.deck?.slides[state.page];
   state.board.setData({
     questions: state.questions,
     notes: state.notes,
     audience: Number($('#audienceCount')?.textContent || 0),
     reactions: state.totals?.reactions || {},
     deckTitle: state.deck?.title || '',
+    quiz: slide && slide.kind === 'quiz' && slide.quiz ? { slide, counts: quizCounts(slide) } : null,
   });
   const badge = $('#boardBadge');
   if (badge) {
@@ -296,12 +375,63 @@ function toggleBoard(force) {
   if (board.isOpen) updateBoardData();
 }
 
+/* ---------------------------------------------------------------- 발표자 짚기 (하이라이트 동기화) */
+function setHighlightMode(on) {
+  state.highlightMode = on;
+  document.body.classList.toggle('is-spotting', on);
+  const btn = $('#spotBtn');
+  if (btn) {
+    btn.classList.toggle('is-on', on);
+    btn.textContent = on ? '하이라이트 · 켜짐' : '하이라이트';
+  }
+  const hint = $('#spotHint');
+  if (hint) hint.hidden = !on;
+  if (!on) clearSpot();
+}
+
+function clearSpot({ broadcast = true } = {}) {
+  const had = !!state.spot;
+  state.spot = null;
+  applySpot(stage, null);
+  updateSpotChip();
+  if (had && broadcast) state.sync?.send({ t: 'spot', page: state.page, index: null });
+}
+
+function markSpot(index, label) {
+  // 같은 줄을 다시 누르면 해제 — 켜고 끄기를 오가기 쉽게.
+  if (state.spot && state.spot.page === state.page && state.spot.index === index) {
+    clearSpot();
+    return;
+  }
+  state.spot = { page: state.page, index, label };
+  applySpot(stage, index);
+  updateSpotChip();
+  state.sync?.send({ t: 'spot', page: state.page, index, label });
+}
+
+function updateSpotChip() {
+  const chip = $('#spotChip');
+  if (!chip) return;
+  const active = !!(state.spot && state.spot.page === state.page);
+  chip.hidden = !active;
+  if (active) {
+    const text = chip.querySelector('#spotChipText');
+    if (text) text.textContent = state.spot.label || `${state.spot.index + 1}번째 항목`;
+  }
+}
+
 /* ---------------------------------------------------------------- 인트로 카운트다운 */
 function startIntro(seconds = 5) {
   const deckTitle = state.deck?.title || '';
   // 인트로를 띄운 순간을 강의 시작 시각으로 삼는다(리포트의 진행 시간).
   state.startedAt = Date.now();
-  playIntro({ title: deckTitle, subtitle: '휴대폰으로 QR을 찍으면 함께 시작합니다', seconds });
+  playIntro({
+    title: deckTitle,
+    subtitle: '휴대폰으로 QR을 찍으면 함께 시작합니다',
+    seconds,
+    room: roomCode,
+    meta: `${state.deck?.slides.length || 0}장 · ${new Date().toLocaleDateString('ko-KR')}`,
+  });
   state.sync?.send({ t: 'intro', seconds, title: deckTitle });
 }
 
@@ -330,6 +460,29 @@ function downloadReport(kind = 'md') {
     isHtml ? 'text/html;charset=utf-8' : 'text/markdown;charset=utf-8'
   );
   toast(`리포트(${isHtml ? 'HTML' : 'Markdown'})를 내려받았습니다`, 'ok');
+}
+
+/** 강의 기록까지 담은 오프라인 아카이브 — 서버·인터넷 없이 열리는 HTML 한 파일. */
+function downloadArchive() {
+  if (!state.deck) {
+    toast('교재를 먼저 불러와 주세요', 'error');
+    return;
+  }
+  const report = buildReport({
+    deck: state.deck,
+    room: roomCode,
+    reactions: state.totals?.reactions || {},
+    checks: state.totals?.checks || {},
+    quiz: state.totals?.quiz || {},
+    questions: state.questions,
+    notes: state.notes,
+    audiencePeak: state.audiencePeak,
+    startedAt: state.startedAt,
+    endedAt: Date.now(),
+  });
+  const html = renderStaticHtml(state.deck, { summary: report.summary, room: roomCode });
+  download(`${report.baseName.replace(/-강의리포트-/, '-아카이브-')}.html`, html, 'text/html;charset=utf-8');
+  toast('아카이브 HTML을 내려받았습니다 — 인터넷 없이 열립니다', 'ok');
 }
 
 /* ---------------------------------------------------------------- QR overlay */
@@ -426,6 +579,22 @@ $('#introBtn').addEventListener('click', () => startIntro(5));
 $('#introBtnSide').addEventListener('click', () => startIntro(5));
 $('#reportMdBtn').addEventListener('click', () => downloadReport('md'));
 $('#reportHtmlBtn').addEventListener('click', () => downloadReport('html'));
+$('#archiveBtn')?.addEventListener('click', downloadArchive);
+$('#quizLiveToggle')?.addEventListener('click', () => {
+  state.quizOpen = !state.quizOpen;
+  renderQuizResult();
+});
+$('#spotBtn')?.addEventListener('click', () => setHighlightMode(!state.highlightMode));
+$('#spotChipClear')?.addEventListener('click', () => clearSpot());
+stage.addEventListener('click', (event) => {
+  if (!state.highlightMode) return;
+  const hit = spotFromEvent(event);
+  if (!hit) {
+    clearSpot();
+    return;
+  }
+  markSpot(hit.index, hit.label);
+});
 $('#lockBtn').addEventListener('click', () => setMode(state.mode === 'sync' ? 'free' : 'sync'));
 $('#resetBtn').addEventListener('click', () => {
   state.sync?.send({ t: 'reset' });
@@ -476,6 +645,10 @@ document.addEventListener('keydown', (e) => {
     case 'b':
     case 'B':
       toggleBoard();
+      break;
+    case 'p':
+    case 'P':
+      setHighlightMode(!state.highlightMode);
       break;
     case 'i':
     case 'I':

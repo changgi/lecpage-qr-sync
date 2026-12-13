@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="lecpage-version" content="3.0.0" />
 <title>발표 — LecPage</title>
 <link rel="stylesheet" href="css/app.css" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23191410'/%3E%3Ctext x='16' y='22' font-family='Georgia,serif' font-size='17' fill='%23faf6ef' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E" />
@@ -23,6 +24,21 @@
       <div class="pres-canvas__inner" id="stage">
         <div class="waiting" style="color:#8d8275">교재를 준비하고 있습니다…</div>
       </div>
+      <div class="spot-hint" id="spotHint" hidden>하이라이트 모드 · 짚을 줄을 클릭하세요 (P로 종료)</div>
+      <div class="spot-chip" id="spotChip" hidden>
+        <span class="spot-chip__label">청중 화면에 강조 중</span>
+        <span class="spot-chip__text" id="spotChipText"></span>
+        <button class="spot-chip__clear" id="spotChipClear" title="강조 해제">해제</button>
+      </div>
+    </div>
+
+    <div class="quiz-live" id="quizLive" hidden>
+      <p class="quiz-live__head"><span class="quiz-live__dot"></span>실시간 퀴즈 응답 <b id="quizLiveTotal">응답을 기다리는 중</b>
+        <button class="quiz-live__toggle" id="quizLiveToggle" type="button" title="응답 분포 자세히 / 접기">자세히</button>
+      </p>
+      <p class="quiz-live__q" id="quizLiveQ"></p>
+      <div class="quiz-live__segments" id="quizLiveSegments" aria-hidden="true"></div>
+      <div class="quiz-live__bars" id="quizLiveBars"></div>
     </div>
 
     <div class="pres-controls">
@@ -32,6 +48,7 @@
       <button class="btn btn--ghost btn--sm" id="lockBtn" title="청중 화면 따라오기 잠금/해제 (L)">청중 따라오기 · 켜짐</button>
       <span class="spacer"></span>
       <button class="btn btn--ghost btn--sm" id="boardBtn" title="라이브 보드 — 청중 질문·한 줄 소감 모아 보기 (B)">라이브 보드<span class="btn__badge" id="boardBadge"></span></button>
+      <button class="btn btn--ghost btn--sm" id="spotBtn" title="하이라이트 — 짚는 줄을 청중 화면에 표시 (P)">하이라이트</button>
       <button class="btn btn--ghost btn--sm" id="introBtn" title="5초 카운트다운 인트로 (I)">인트로</button>
       <button class="btn btn--ghost btn--sm" id="qrBtn" title="QR 크게 (Q)">QR 크게</button>
       <button class="btn btn--sm" id="focusBtn" title="발표 모드 (F)">발표 모드</button>
@@ -87,7 +104,8 @@
         <button class="btn btn--ghost btn--sm" id="reportMdBtn">리포트 MD</button>
         <button class="btn btn--ghost btn--sm" id="reportHtmlBtn">HTML</button>
       </div>
-      <p class="side-hint">질문·반응·퀴즈·키워드를 한 장으로 내려받습니다</p>
+      <button class="btn btn--sm btn--block" id="archiveBtn" style="margin-top:8px">아카이브 HTML (오프라인)</button>
+      <p class="side-hint">리포트는 기록을, 아카이브는 교재와 기록을 한 파일로 묶어 내려받습니다</p>
     </div>
 
     <div class="side-block">

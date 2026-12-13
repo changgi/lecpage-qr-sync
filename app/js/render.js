@@ -13,9 +13,11 @@ function pptxSlide(slide, deck) {
   const widthPt = size.w / EMU_PER_PT;
   const pct = (v, total) => `${(v / total) * 100}%`;
 
-  for (const block of slide.blocks || []) {
+  for (const [blockIndex, block] of (slide.blocks || []).entries()) {
     const el = document.createElement('div');
     el.className = 'pptx-block';
+    // 발표자가 짚은 블록을 청중 화면에서도 같은 자리에 표시하기 위한 고정 번호.
+    el.dataset.spot = String(blockIndex);
     if (block.type === 'rect') {
       el.style.cssText = `left:${pct(block.x, size.w)};top:${pct(block.y, size.h)};width:${pct(block.w, size.w)};height:${pct(block.h, size.h)};background:${block.fill};`;
       wrap.appendChild(el);
@@ -108,18 +110,18 @@ function outlineSlide(slide) {
     wrap.innerHTML = `
       <div class="outline-cover">
         <p class="eyebrow">LECTURE</p>
-        <h1>${escapeHtml(slide.title)}</h1>
-        ${slide.subtitle ? `<p class="cover-sub">${escapeHtml(slide.subtitle)}</p>` : ''}
+        <h1 data-spot="0">${escapeHtml(slide.title)}</h1>
+        ${slide.subtitle ? `<p class="cover-sub" data-spot="1">${escapeHtml(slide.subtitle)}</p>` : ''}
       </div>`;
     return wrap;
   }
   const density = bullets.length > 8 ? 'is-dense' : '';
   wrap.innerHTML = `
     <div class="outline-body ${density}">
-      <h2>${escapeHtml(slide.title || '')}</h2>
+      <h2 data-spot="0">${escapeHtml(slide.title || '')}</h2>
       <ul>
         ${bullets
-          .map((b) => `<li class="${bulletClasses(b)}">${bulletHtml(b)}</li>`)
+          .map((b, i) => `<li class="${bulletClasses(b)}" data-spot="${i + 1}">${bulletHtml(b)}</li>`)
           .join('')}
       </ul>
     </div>`;
@@ -133,6 +135,7 @@ function pdfSlide(slide) {
     const img = document.createElement('img');
     img.src = slide.image;
     img.alt = slide.title || '';
+    img.dataset.spot = '0';
     wrap.appendChild(img);
   } else {
     wrap.appendChild(outlineSlide(slide));
@@ -144,12 +147,15 @@ function quizSlide(slide) {
   const wrap = document.createElement('div');
   wrap.className = 'slide-quiz';
   const options = (slide.quiz?.options || [])
-    .map((opt, i) => `<li><span>${String.fromCharCode(65 + i)}</span>${escapeHtml(opt)}</li>`)
+    .map(
+      (opt, i) =>
+        `<li data-spot="${i + 1}"><span>${String.fromCharCode(65 + i)}</span>${escapeHtml(opt)}</li>`
+    )
     .join('');
   wrap.innerHTML = `
     <div class="quiz-inner">
       <p class="eyebrow">QUIZ</p>
-      <h2>${escapeHtml(slide.quiz?.question || slide.title || '')}</h2>
+      <h2 data-spot="0">${escapeHtml(slide.quiz?.question || slide.title || '')}</h2>
       <ul>${options}</ul>
     </div>`;
   return wrap;
@@ -172,4 +178,31 @@ export function renderSlide(slide, deck, { audience = false } = {}) {
 export function slideLabel(slide, i) {
   const t = (slide.title || '').trim();
   return t.length > 42 ? `${t.slice(0, 42)}…` : t || `${i + 1}장`;
+}
+
+/* ---------------------------------------------------------------- 발표자 짚기(하이라이트) */
+
+/** 짚을 수 있는 요소 — 발표자·청중 화면이 같은 번호(data-spot)를 쓴다. */
+export function spotTargets(root) {
+  return root ? [...root.querySelectorAll('[data-spot]')] : [];
+}
+
+/** 발표자가 클릭한 요소의 번호와 짧은 이름. */
+export function spotFromEvent(event) {
+  const el = event.target?.closest?.('[data-spot]');
+  if (!el) return null;
+  const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+  return {
+    index: Number(el.dataset.spot),
+    label: text.length > 46 ? `${text.slice(0, 46)}…` : text,
+  };
+}
+
+/** 한 요소에만 표시를 달고 나머지는 지운다. index가 null이면 모두 지운다. */
+export function applySpot(root, index) {
+  if (!root) return;
+  for (const el of root.querySelectorAll('[data-spot].is-spot')) el.classList.remove('is-spot');
+  if (index === null || index === undefined || index === '') return;
+  const target = root.querySelector(`[data-spot="${Number(index)}"]`);
+  if (target) target.classList.add('is-spot');
 }

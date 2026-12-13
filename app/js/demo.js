@@ -62,6 +62,7 @@ export const DEMO_DECK = {
       bullets: [],
       quiz: {
         question: '보존기간 판정을 자동화할 때 가장 중요한 것은?',
+        answer: 1,
         options: [
           '판정 속도를 최대한 높이는 것',
           '결과에 근거와 검토자를 함께 남기는 것',

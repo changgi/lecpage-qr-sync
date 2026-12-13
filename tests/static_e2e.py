@@ -26,6 +26,8 @@ APP_DIR = ROOT / "app"
 SHOTS = ROOT / "screenshots"
 V2 = ROOT.parent / "lecpage-qr-sync-v2" / "screenshots"
 V2.mkdir(parents=True, exist_ok=True)
+V3 = ROOT.parent / "lecpage-qr-sync-v3" / "evidence"
+V3.mkdir(parents=True, exist_ok=True)
 RELAY_PORT = 8792
 APP_PORT = 8793
 RELAY = f"http://127.0.0.1:{RELAY_PORT}"
@@ -78,10 +80,11 @@ def start_relay():
 
 def shot(page, name):
     page.screenshot(path=str(SHOTS / name))
-    try:
-        page.screenshot(path=str(V2 / name))
-    except Exception:
-        pass
+    for folder in (V2, V3):
+        try:
+            page.screenshot(path=str(folder / name))
+        except Exception:
+            pass
 
 
 def main():
@@ -160,6 +163,24 @@ def main():
             check("라이브 보드가 소감을 카드로 보여 준다", "잘 보여요" in board, board[:120])
             shot(presenter, "17-live-board-static.png")
             presenter.keyboard.press("Escape")
+
+            # v3 — 다른 출처(정적 앱 + 별도 릴레이)에서도 하이라이트가 청중 화면에 간다
+            presenter.keyboard.press("p")
+            presenter.wait_for_timeout(300)
+            presenter.click('#stage [data-spot="1"]')
+            phone.wait_for_function(
+                "() => document.querySelectorAll('.aud-slide [data-spot].is-spot').length === 1", timeout=10000
+            )
+            check("다른 출처에서도 발표자 하이라이트가 청중에게 간다", phone.is_visible("#spotNote"))
+            shot(phone, "18-highlight-static.png")
+            presenter.keyboard.press("p")
+
+            # v3 — 독립 HTML 아카이브도 정적 앱에서 만들어진다
+            with presenter.expect_download(timeout=20000) as arch:
+                presenter.click("#archiveBtn")
+            archive_html = pathlib.Path(arch.value.path()).read_text(encoding="utf-8")
+            check("정적 앱에서 아카이브 HTML 다운로드", "lecpage-export" in archive_html and not "href=\"http" in archive_html)
+            (V3 / "archive-static.html").write_text(archive_html, encoding="utf-8")
 
             presenter.click("#introBtn")
             presenter.wait_for_selector(".intro-overlay", timeout=5000)

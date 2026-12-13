@@ -19,6 +19,9 @@ SHOTS.mkdir(exist_ok=True)
 # 보고용 증빙(v2) — 저장소 밖 deliverables 폴더에도 같은 화면을 남긴다.
 V2 = ROOT.parent / "lecpage-qr-sync-v2" / "screenshots"
 V2.mkdir(parents=True, exist_ok=True)
+# v3 증빙 — brief가 지정한 폴더(deliverables/lecpage-qr-sync-v3/evidence/)
+V3 = ROOT.parent / "lecpage-qr-sync-v3" / "evidence"
+V3.mkdir(parents=True, exist_ok=True)
 PORT = 8788
 BASE = f"http://127.0.0.1:{PORT}"
 
@@ -50,12 +53,13 @@ def start_server():
 
 
 def shot(page, name):
-    """같은 화면을 저장소와 보고용 폴더 두 곳에 남긴다."""
+    """같은 화면을 저장소와 보고용 폴더 세 곳에 남긴다."""
     page.screenshot(path=str(SHOTS / name))
-    try:
-        page.screenshot(path=str(V2 / name))
-    except Exception:
-        pass
+    for folder in (V2, V3):
+        try:
+            page.screenshot(path=str(folder / name))
+        except Exception:
+            pass
 
 
 def convert(page, sample, label, shot_name):
@@ -248,9 +252,20 @@ def main():
             count = presenter.inner_text(".intro-count")
             check(f"발표자 인트로 카운트다운 표시({count})", count.strip().isdigit(), count)
             check("청중 휴대폰에도 같은 인트로가 뜬다", phone.is_visible(".intro-overlay"))
+            # v3 키네틱 5비트 — 반전 플래시·배지·유령번호·슬램 잔상·강연 카드
+            check("인트로 v3: 반전 플래시·배지 알약이 있다",
+                  presenter.is_visible(".intro-flashbeat") and presenter.is_visible(".intro-kicker-pill"))
+            afterimages = presenter.eval_on_selector_all(".intro-overlay .intro-afterimage", "els => els.length")
+            check(f"인트로 v3: 슬램 잔상 3장 ({afterimages})", afterimages == 3, afterimages)
+            ghost = presenter.inner_text(".intro-ghost")
+            check(f"인트로 v3: 유령 번호·세로 라벨 ({ghost})", ghost.strip().isdigit(), ghost)
+            card_text = presenter.inner_text(".intro-card")
+            check("인트로 v3: 강연 카드에 방 코드가 찍힌다", room in card_text, card_text.replace("\n", " ")[:90])
+            check("인트로 v3: 손글씨 밑줄이 그려진다", presenter.eval_on_selector(
+                ".intro-underline", "el => getComputedStyle(el).strokeDashoffset") != "")
             shot(presenter, "14-intro-countdown.png")
             shot(phone, "15-intro-audience.png")
-            presenter.wait_for_selector(".intro-overlay", state="detached", timeout=12000)
+            presenter.wait_for_selector(".intro-overlay", state="detached", timeout=15000)
             check("인트로가 끝나면 자동으로 사라진다", presenter.query_selector(".intro-overlay") is None)
 
             # ---- 리포트 내려받기 (Markdown)
@@ -279,6 +294,35 @@ def main():
             report_html = pathlib.Path(html_path).read_text(encoding="utf-8")
             check("리포트(HTML)도 1클릭 다운로드", "<!DOCTYPE html>" in report_html and "강의 리포트" in report_html)
             (V2 / "lecture-report-sample.html").write_text(report_html, encoding="utf-8")
+            (V3 / "lecture-report-sample.html").write_text(report_html, encoding="utf-8")
+
+            # ---- v3: 독립 HTML 아카이브 — 교재 + 기록이 한 파일에, 인터넷 없이 열린다
+            with presenter.expect_download(timeout=20000) as dl_arch:
+                presenter.click("#archiveBtn")
+            archive_path = pathlib.Path(dl_arch.value.path())
+            archive_html = archive_path.read_text(encoding="utf-8")
+            (V3 / "lecpage-archive-sample.html").write_text(archive_html, encoding="utf-8")
+            archive_copy = V3 / "lecpage-archive-sample.html"
+            check("아카이브 HTML 1클릭 다운로드", archive_html.startswith("<!DOCTYPE html>") and "lecpage-export" in archive_html)
+            external = [m for m in ("src=\"http", "href=\"http", "url(http", "@import url(http") if m in archive_html]
+            check(f"아카이브가 바깥 자원을 부르지 않음 ({len(archive_html)//1024}KB)", not external, external)
+            check("아카이브에 강의 기록(질문·소감)이 함께 들어간다",
+                  'id="recap"' in archive_html and "보존기간" in archive_html and "도움이 됐어요" in archive_html)
+
+            offline = browser.new_context(viewport={"width": 1280, "height": 900})
+            offline_page = offline.new_page()
+            offline_requests = []
+            offline_page.on("request", lambda r: offline_requests.append(r.url) if not r.url.startswith("file:") else None)
+            offline_page.goto(archive_copy.as_uri())
+            offline_page.wait_for_selector("main section", timeout=20000)
+            offline_page.wait_for_timeout(600)
+            offline_title = offline_page.inner_text("main section h2") if offline_page.query_selector("main section h2") else offline_page.title()
+            offline_ok = offline_page.query_selector("#recap") is not None
+            check(f"아카이브를 file://로 열면 그대로 보인다 (“{offline_title[:24]}”)", bool(offline_title) and offline_ok)
+            check("아카이브를 여는 동안 바깥 요청 0건", not offline_requests, offline_requests[:3])
+            offline_page.screenshot(path=str(SHOTS / "17-archive-offline.png"))
+            offline_page.screenshot(path=str(V3 / "17-archive-offline.png"))
+            offline.close()
 
             # ---- 390px 발표자 화면
             narrow = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
@@ -312,6 +356,105 @@ def main():
             presenter.wait_for_selector(".pres-canvas__inner .slide-pdf, .pres-canvas__inner .slide-outline", timeout=60000)
             presenter.wait_for_timeout(800)
             check("발표자 화면 새로고침 후에도 교재가 복원됨", presenter.inner_text("#roomCode").strip() == room)
+
+            # ================================================================
+            # v3 — 실시간 퀴즈 막대그래프 · 발표자 하이라이트 동기화 (데모 교재)
+            # ================================================================
+            qctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
+            qpres = qctx.new_page()
+            qerrs = []
+            qpres.on("pageerror", lambda e: qerrs.append(str(e)))
+            qroom = "Q" + str(int(time.time() * 1000))[-3:]
+            qpres.goto(f"{BASE}/presenter.html?demo=1&room={qroom}")
+            qpres.wait_for_selector(".pres-canvas__inner .slide-outline", timeout=60000)
+            qpres.wait_for_timeout(900)
+            qjoin = qpres.inner_text("#joinUrl").strip()
+
+            qphone_ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
+            qphone = qphone_ctx.new_page()
+            qphone_errors = []
+            qphone.on("pageerror", lambda e: qphone_errors.append(str(e)))
+            qphone.goto(qjoin)
+            qphone.wait_for_selector(".aud-slide .slide-outline", timeout=60000)
+            qpres.wait_for_function(
+                "() => Number(document.querySelector('#audienceCount').textContent.trim()) >= 1", timeout=20000
+            )
+            qpres.wait_for_timeout(400)
+
+            # 데모 6장이 퀴즈 — 끝으로 간 뒤 두 번 되돌아간다
+            qpres.keyboard.press("End")
+            qpres.wait_for_timeout(350)
+            qpres.keyboard.press("ArrowLeft")
+            qpres.keyboard.press("ArrowLeft")
+            qpres.wait_for_timeout(600)
+            quiz_pill = qpres.inner_text("#pagePill")
+            check(f"데모 퀴즈 장으로 이동 ({quiz_pill})", quiz_pill.startswith("6"), quiz_pill)
+            check("발표자 화면에 실시간 퀴즈 그래프가 뜬다", qpres.is_visible("#quizLive"))
+            segs = qpres.eval_on_selector_all(".quiz-live__seg", "els => els.length")
+            check(f"퀴즈 그래프가 한 줄 분포 바로 접혀 있다 ({segs}칸)", segs == 4, segs)
+            check("퀴즈 그래프에 질문과 선택지 4개",
+                  "보존기간" in qpres.inner_text("#quizLiveQ") and
+                  qpres.eval_on_selector_all(".quiz-live__row", "els => els.length") == 4)
+            shot(qpres, "18-quiz-live-empty.png")
+
+            qphone.wait_for_selector(".quiz-option", timeout=15000)
+            qphone.click(".quiz-option:nth-of-type(2)")  # B — 데모의 정답
+            qpres.wait_for_timeout(900)
+            seg_b = qpres.inner_text('.quiz-live__seg:nth-child(2)')
+            check(f"접힌 분포 바에도 정답 비율이 보인다 ({seg_b})", "100%" in seg_b, seg_b)
+            shot(qpres, "19-quiz-live-result.png")
+            qpres.click("#quizLiveToggle")
+            qpres.wait_for_timeout(300)
+            check("‘자세히’로 응답 분포를 펼친다", qpres.is_visible(".quiz-live__bars"))
+            shot(qpres, "19b-quiz-live-open.png")
+            pct_b = qpres.inner_text('.quiz-live__row[data-opt="B"] .quiz-live__pct')
+            check(f"참여자 응답이 발표자 그래프에 집계된다 (B {pct_b})", pct_b.strip() == "100%", pct_b)
+            check("정답 선택지가 퀴즈 그래프에서 구분된다",
+                  qpres.eval_on_selector_all(".quiz-live__row.is-correct", "els => els.length") == 1)
+            qres_bars = qphone.eval_on_selector_all(".quiz-option__result", "els => els.length")
+            check(f"청중 화면에도 응답 분포가 막대로 보인다 ({qres_bars}개)", qres_bars == 4, qres_bars)
+            qphone.screenshot(path=str(V3 / "19-audience-quiz-result.png"))
+            shot(qpres, "19c-quiz-live-expanded.png")
+
+            qpres.click("#boardBtn")
+            qpres.wait_for_selector(".live-board", timeout=5000)
+            qpres.wait_for_timeout(700)
+            board_quiz_rows = qpres.eval_on_selector_all(".lb-quiz__row", "els => els.length")
+            board_quiz_text = qpres.inner_text("#lbQuizPanel")
+            check(f"라이브 보드에 퀴즈 응답 패널이 뜬다 ({board_quiz_rows}선택지)",
+                  board_quiz_rows == 4 and "보존기간" in board_quiz_text, board_quiz_text[:80])
+            shot(qpres, "20-live-board-quiz.png")
+            qpres.keyboard.press("Escape")
+            qpres.wait_for_timeout(400)
+
+            # ---- 발표자 하이라이트 — 짚은 줄이 청중 화면에 그대로 표시된다
+            qpres.keyboard.press("p")
+            qpres.wait_for_timeout(300)
+            check("발표자 하이라이트 모드가 켜진다", qpres.is_visible("#spotHint"))
+            qpres.click('#stage [data-spot="1"]')
+            qphone.wait_for_function(
+                "() => document.querySelectorAll('.aud-slide [data-spot].is-spot').length === 1", timeout=8000
+            )
+            spot_text = qphone.inner_text(".aud-slide [data-spot].is-spot")
+            check(f"발표자가 짚은 줄이 청중 화면에 강조된다 (“{spot_text[:26]}”)", len(spot_text.strip()) > 0)
+            check("청중 화면에 발표자 강조 안내가 뜬다", qphone.is_visible("#spotNote"))
+            check("발표자 화면에도 강조 표시와 해제 칩",
+                  qpres.eval_on_selector_all(".pres-canvas__inner [data-spot].is-spot", "els => els.length") == 1
+                  and qpres.is_visible("#spotChip"))
+            shot(qphone, "21-audience-highlight.png")
+            shot(qpres, "21-presenter-highlight.png")
+
+            qpres.keyboard.press("ArrowRight")
+            qphone.wait_for_function(
+                "() => document.querySelectorAll('.aud-slide [data-spot].is-spot').length === 0", timeout=8000
+            )
+            check("장을 넘기면 강조가 풀린다", True)
+            qpres.keyboard.press("p")
+
+            check("데모 발표자 콘솔 오류 없음", not qerrs, "; ".join(qerrs[:3]))
+            check("데모 청중 콘솔 오류 없음", not qphone_errors, "; ".join(qphone_errors[:3]))
+            qctx.close()
+            qphone_ctx.close()
 
             browser.close()
     finally:

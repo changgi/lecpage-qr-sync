@@ -22,7 +22,7 @@ export class LiveBoard {
     this.room = room;
     this.joinUrl = joinUrl;
     this.onClose = onClose;
-    this.data = { questions: [], notes: [], audience: 0, reactions: {}, deckTitle: '' };
+    this.data = { questions: [], notes: [], audience: 0, reactions: {}, deckTitle: '', quiz: null };
     this.seen = new Set();
     this.root = null;
     this.qrDrawn = false;
@@ -57,6 +57,11 @@ export class LiveBoard {
       <div class="lb-grid">
         <div class="lb-stream" id="lbStream"><p class="lb-empty">아직 올라온 이야기가 없습니다. 청중이 QR로 들어와 질문·소감을 보내면 여기에 쌓입니다.</p></div>
         <aside class="lb-side">
+          <section class="lb-panel lb-panel--quiz" id="lbQuizPanel" hidden>
+            <p class="lb-panel__label">퀴즈 응답 <span class="lb-quiz__total" id="lbQuizTotal">0명</span></p>
+            <p class="lb-quiz__q" id="lbQuizQ"></p>
+            <div class="lb-quiz__bars" id="lbQuizBars"></div>
+          </section>
           <section class="lb-panel lb-join">
             <p class="lb-panel__label">참여 코드</p>
             <div class="lb-join__row">
@@ -172,6 +177,9 @@ export class LiveBoard {
           .join('')
       : '<span class="lb-cloud__empty">키워드가 모이면 여기에 뜹니다</span>';
 
+    // ── 퀴즈 응답 막대그래프: 지금 장이 퀴즈일 때만 뜨고, 응답이 들어오는 만큼 자란다.
+    this.renderQuiz();
+
     // ── 반응 막대
     const rows = reactionList(reactions || {});
     const max = rows.reduce((n, r) => Math.max(n, r.count), 1);
@@ -185,5 +193,36 @@ export class LiveBoard {
           )
           .join('')
       : '<p class="lb-empty">아직 반응이 없습니다.</p>';
+  }
+
+  /** 현재 장의 퀴즈 분포 — 강의장 전체가 같이 보는 실시간 그래프. */
+  renderQuiz() {
+    if (!this.root) return;
+    const panel = this.root.querySelector('#lbQuizPanel');
+    if (!panel) return;
+    const quiz = this.data.quiz;
+    if (!quiz || !quiz.slide?.quiz) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    const counts = quiz.counts || {};
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const max = Math.max(1, ...Object.values(counts));
+    this.root.querySelector('#lbQuizTotal').textContent = total ? `${total}명 응답` : '응답 전';
+    this.root.querySelector('#lbQuizQ').textContent = quiz.slide.quiz.question || quiz.slide.title || '';
+    this.root.querySelector('#lbQuizBars').innerHTML = quiz.slide.quiz.options
+      .map((opt, i) => {
+        const n = counts[String(i)] || 0;
+        const pct = total ? Math.round((n / total) * 100) : 0;
+        return `<div class="lb-quiz__row" data-opt="${i}">
+          <span class="lb-quiz__key">${String.fromCharCode(65 + i)}</span>
+          <span class="lb-quiz__text">${escapeHtml(opt)}</span>
+          <span class="lb-quiz__track"><i style="width:${total ? Math.max(3, Math.round((n / max) * 100)) : 0}%"></i></span>
+          <b class="lb-quiz__pct">${pct}%</b>
+          <span class="lb-quiz__n">${n}</span>
+        </div>`;
+      })
+      .join('');
   }
 }

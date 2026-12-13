@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="lecpage-version" content="3.0.0" />
 <title>LecPage — 교재를 참여형 강의로</title>
 <meta name="description" content="PDF·PPTX·DOCX·한글(HWP/HWPX) 교재를 넣으면 참여형 강의 사이트가 만들어지고, QR로 들어온 청중 화면이 발표자와 실시간으로 함께 넘어갑니다." />
 <link rel="stylesheet" href="css/app.css" />
@@ -80,12 +81,12 @@
 
             <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px">
               <button class="btn btn--accent btn--lg" id="startBtn">발표 시작 (QR 띄우기)</button>
-              <button class="btn btn--ghost" id="exportBtn">강의 사이트 HTML 내려받기</button>
+              <button class="btn btn--ghost" id="exportBtn">아카이브 HTML (오프라인)</button>
               <button class="btn btn--ghost" id="deckJsonBtn">deck JSON</button>
             </div>
             <p class="muted" style="font-size:12px;margin-top:14px;line-height:1.7">
               발표 시작을 누르면 이 교재가 릴레이 서버에 올라가고, 청중은 QR로 접속해 같은 페이지를 봅니다.
-              서버 없이 쓰려면 <strong>강의 사이트 HTML</strong>을 내려받아 그대로 배포해도 됩니다.
+              서버 없이 쓰려면 <strong>아카이브 HTML</strong>을 내려받아 그대로 배포하세요 — 그림·서식·기록까지 한 파일에 들어 있습니다.
             </p>
           </div>
 
@@ -159,7 +160,7 @@
   </main>
 
   <footer style="margin-top:56px;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;font-size:11.5px;color:var(--muted);flex-wrap:wrap">
-    <span>LecPage · 교재→참여형 강의 변환기</span>
+    <span>LecPage v3.0 · 교재→참여형 강의 변환기</span>
     <span id="buildStamp">송창기 archives · 2026</span>
   </footer>
 </div>

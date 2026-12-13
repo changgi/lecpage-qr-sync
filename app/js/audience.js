@@ -1,7 +1,7 @@
 // audience.js — the phone view: follows the presenter, answers, asks.
 import { $, toast } from './util.js';
 import { resolveRelay, Sync } from './sync.js';
-import { renderSlide } from './render.js';
+import { renderSlide, applySpot } from './render.js';
 import { playIntro } from './intro.js';
 
 const params = new URLSearchParams(location.search);
@@ -21,6 +21,7 @@ const state = {
   totals: null,
   audienceCount: 0,
   myReactions: 0,
+  spot: null,
 };
 
 const stage = $('#stage');
@@ -67,6 +68,10 @@ function render() {
   btn.textContent = isChecked ? '✓ 따라왔어요 (완료)' : '✓ 이 장 따라왔어요';
 
   renderQuiz(slide);
+  applySpot(stage, state.spot && state.spot.page === state.page ? state.spot.index : null);
+  updateSpotNote();
+  // 퀴즈 장에서는 같은 질문을 두 번 보여 주지 않는다 — 아래 답 고르기 판이 본문이다.
+  document.body.classList.toggle('is-quiz', !!(slide.kind === 'quiz' && slide.quiz));
   updateFollowPill();
 }
 
@@ -85,23 +90,48 @@ function renderQuiz(slide) {
   const slot = $('#quizSlot');
   slot.innerHTML = '';
   if (slide.kind !== 'quiz' || !slide.quiz) return;
+  const counts = state.totals?.quiz?.[slide.id] || {};
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const max = Math.max(1, ...Object.values(counts));
+  // 답을 고르기 전에는 분포를 감춘다(남의 답을 보고 고르지 않도록).
+  const showResults = state.quizChoice !== null;
   const wrap = document.createElement('div');
   wrap.className = 'panel panel--pad quiz-panel';
   wrap.innerHTML = `<p class="eyebrow" style="margin-bottom:8px">답 고르기</p>
-    <p class="muted" style="font-size:12.5px;margin:0 0 10px">맞다고 생각하는 항목을 눌러 주세요 · 발표자 화면에 바로 집계됩니다</p>`;
+    <h2 class="quiz-panel__q">${escape(slide.quiz?.question || slide.title || '')}</h2>
+    <p class="muted" style="font-size:12.5px;margin:0 0 10px">${
+      state.quizChoice === null
+        ? '맞다고 생각하는 항목을 눌러 주세요 · 발표자 화면에 바로 집계됩니다'
+        : '답을 보냈습니다 · 지금 모인 응답입니다'
+    }</p>`;
   slide.quiz.options.forEach((opt, i) => {
     const btn = document.createElement('button');
-    btn.className = `quiz-option${state.quizChoice === i ? ' is-picked' : ''}`;
-    btn.innerHTML = `<span class="quiz-option__key">${String.fromCharCode(65 + i)}</span><span>${escape(opt)}</span>`;
+    const count = counts[String(i)] || 0;
+    const pct = total ? Math.round((count / total) * 100) : 0;
+    btn.className = `quiz-option${state.quizChoice === i ? ' is-picked' : ''}${
+      Number(slide.quiz.answer) === i && showResults ? ' is-correct' : ''
+    }`;
+    btn.innerHTML = `<span class="quiz-option__key">${String.fromCharCode(65 + i)}</span><span class="quiz-option__text">${escape(opt)}</span>${
+      showResults
+        ? `<span class="quiz-option__result"><span class="quiz-option__track"><i style="width:${total ? Math.round((count / total) * 100) : 0}%"></i></span><b>${pct}%</b></span>`
+        : ''
+    }`;
     btn.addEventListener('click', () => {
       if (state.quizChoice !== null) return;
       state.quizChoice = i;
+      state.answeredSlide = slide.id;
       state.sync?.send({ t: 'quiz', slide: slide.id, choice: String(i) });
       renderQuiz(slide);
       toast('답을 보냈습니다', 'ok');
     });
     wrap.appendChild(btn);
   });
+  if (showResults) {
+    wrap.insertAdjacentHTML(
+      'beforeend',
+      `<p class="quiz-panel__sum" id="quizSum">지금 <b>${total}</b>명이 답했습니다 · 발표자 화면과 같은 그래프</p>`
+    );
+  }
   slot.appendChild(wrap);
 }
 
@@ -114,11 +144,14 @@ function onMessage(msg) {
   if (msg.t === 'state') {
     state.presenterPage = msg.page;
     state.mode = msg.mode;
+    if (msg.spot !== undefined) state.spot = msg.spot;
     if (msg.mode !== 'free' && msg.page !== state.page) {
       state.page = Math.min(msg.page, (state.deck?.slides.length || 1) - 1);
       state.quizChoice = null;
       render();
     } else {
+      applySpot(stage, state.spot && state.spot.page === state.page ? state.spot.index : null);
+      updateSpotNote();
       updateFollowPill();
     }
     if (typeof msg.audience === 'number') {
@@ -131,6 +164,9 @@ function onMessage(msg) {
   if (msg.t === 'totals') {
     state.totals = msg;
     updatePulse();
+    // 퀴즈 장이면 모인 응답을 바로 반영한다(발표자 화면과 같은 그래프).
+    const slide = state.deck?.slides[state.page];
+    if (slide && slide.kind === 'quiz' && state.quizChoice !== null) renderQuiz(slide);
     return;
   }
   if (msg.t === 'say') {
@@ -141,6 +177,8 @@ function onMessage(msg) {
       title: msg.title || state.deck?.title || '',
       subtitle: '곧 시작합니다 · 지금 화면에 함께 있습니다',
       seconds: msg.seconds || 5,
+      room,
+      meta: `${state.deck?.slides.length || 0}장`,
     });
     if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
   }
@@ -157,6 +195,17 @@ function updatePulse() {
   set('#pulseQ', totals.questions ?? 0);
   set('#pulseN', totals.notes ?? '–');
   set('#pulseMine', state.myReactions);
+}
+
+function updateSpotNote() {
+  const note = $('#spotNote');
+  if (!note) return;
+  const active = !!(state.spot && state.spot.page === state.page);
+  note.hidden = !active;
+  if (active) {
+    const label = state.spot.label || `${state.spot.index + 1}번째 항목`;
+    note.querySelector('#spotNoteText').textContent = label;
+  }
 }
 
 function movePage(delta) {

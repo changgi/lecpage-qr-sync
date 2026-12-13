@@ -16,7 +16,7 @@
 | 내보내기 | 교재만 담은 단일 HTML | **아카이브 HTML** — 교재 + 세션 기록(참여·반응·장별 체크·퀴즈 분포·질문·소감·키워드·다음에 볼 것)을 한 파일에, **바깥 요청 0건** |
 | 인트로 | 5초 카운트다운 + 키네틱 제목 | **kinetic_opening 5비트**(반전 플래시 → 배지·티커 → 대각 룰·유령 번호 → 슬램 1.7→1.0·잔상 3·충격 링 → 종이 패널·가림막 → 강연 카드·와이프) |
 | 릴레이 | v2 프로토콜 | **3.0.0** — `spot`(하이라이트) 이벤트·상태 동기화, 장 이동 시 자동 해제 |
-| 테스트 | 104 | **138** (25+8+16+13+12 단위 · 64 브라우저 · 12 정적+릴레이, 툴킷 15) |
+| 테스트 | 104 | **175** (25+8+16+13+12+8 단위 · E2E 64 · 정적 12 · 라이브 17) |
 
 ## 2. 테스트 결과 (전부 실제 실행)
 
@@ -27,8 +27,10 @@
 | 서식 문서 스마트 병합 | `node tests/structure.test.mjs` | **16/16** |
 | 강의 리포트·키워드 | `node tests/report.test.mjs` | **13/13** |
 | 독립 HTML 아카이브 | `node tests/export.test.mjs` | **12/12** (바깥 참조 0·기록 포함·퀴즈 막대·이스케이프) |
+| 옛 릴레이 호환 신호 | `node tests/compat.test.mjs` | **8/8** (짚기·인트로 왕복, 120자 절단 견딤) |
 | 브라우저 E2E(발표자+청중) | `python3 tests/e2e.py` | **64/64** |
 | 정적 앱 + 별도 릴레이 | `python3 tests/static_e2e.py` | **12/12** |
+| 공개 주소(Pages+Render) | `python3 tests/live_e2e.py` | **17/17** |
 | 툴킷 하네스 | `python3 toolkit-integration/skills/lecture-page/tests/verify_lecture_page.py --app .` | **15/15** (SKIP 2: 샘플 미포함) |
 
 ### 측정값
@@ -63,24 +65,35 @@
 
 - Pages: `main` 브랜치 루트(legacy build) → https://changgi.github.io/lecpage-qr-sync/
 - v2(`efe7127`)의 Pages 빌드가 `Deployment failed, try again later`로 실패해 라이브가 v1에 머물렀다.
-  v3 커밋을 올린 뒤 Pages 빌드를 다시 트리거하고, 라이브 HTML의
-  `<meta name="lecpage-version" content="3.0.0">`와 실제 화면으로 반영을 확인한다(아래 6절).
-- 릴레이(Render): `/api/health`의 `version`이 `3.0.0`이면 v3. 무료 인스턴스는 유휴 후 첫 접속 30~60초.
+  v3로 다시 밀어 올려 **빌드 성공·라이브 반영을 확인**했다(아래 6절).
+- 릴레이(Render): `/api/health`의 `version`이 `3.0.0`이면 v3. 현재 공개 릴레이는 **예전 빌드**라
+  하이라이트·인트로를 직접 중계하지 못한다 — 그래서 앱에 **공지 통로 호환 신호**(`app/js/compat.js`)를 넣어
+  옛 릴레이에서도 짚기·인트로가 청중에게 도달하게 했다(실제 공개 주소로 검증).
 
 ## 5. 한계 (정직하게)
 
-- **Render 릴레이가 v1 빌드로 떠 있으면** 하이라이트·인트로 전파가 되지 않는다(v1은 `spot`을 모른다).
-  앱은 그래도 동작하고, 로컬 릴레이(`node server/server.mjs`)·정적 앱+별도 릴레이 구성에서는 전부 검증됐다.
-  릴레이가 같은 저장소를 보고 있으면 v3 푸시 뒤 자동 재배포된다.
+- **Render 릴레이가 예전 빌드**다(health에 `version` 없음, `spot` 무시). 정식 경로는 릴레이를 v3로 재배포해야
+  켜지며, 그전까지는 호환 신호가 같은 일을 한다(공지 120자 제한 → 하이라이트 라벨은 청중이 자기 화면에서 읽음).
+  호환 모드에서는 소감(kind=note)을 구분하지 못해 질문으로 보인다(릴레이 v3에서 해결).
 - 퀴즈 장은 현재 예시(데모) 교재에만 있다. 변환 문서에서 퀴즈를 만들려면 deck JSON에 `kind:'quiz'`를 넣는다.
 - 하이라이트는 **줄 단위**다(글자 범위 선택은 아직 지원하지 않는다). PDF 교재는 쪽 단위로 짚는다.
 - 아카이브는 그림을 data URL로 품기 때문에 교재가 크면 파일도 커진다(현재 샘플 132KB).
 
 ## 6. 이번 라운드의 배포 확인 (v3)
 
-- 커밋·푸시: 아래 7절 해시
-- Pages 빌드: 성공 여부와 라이브 URL 200/버전은 최종 보고에 적는다
-- Render: `/api/health` 응답의 `version` 값으로 v3 여부를 판단
+| 항목 | 결과 |
+| --- | --- |
+| 커밋(1) | `15aeb74` — v3 기능·테스트·문서 |
+| 커밋(2) | `301a911` — 옛 릴레이 호환(live 검증 뒤 추가) |
+| Pages 빌드 | `15aeb74` success · `301a911` success (`pages.status = built`) |
+| 라이브 200 | `/` 200 · `/app/` 200 · `/app/presenter.html` 200 · `/app/js/presenter.js` 200 |
+| 버전 확인 | 라이브 `app/index.html`의 `<meta name="lecpage-version" content="3.0.0">` |
+| 공개 주소 E2E | `python3 tests/live_e2e.py` → **17/17** |
+| 그중 | PDF 변환 4장 · 동기화 19~26ms · 보드·인트로·리포트·아카이브 · **하이라이트 → 청중(옛 릴레이 호환)** · **인트로 → 청중 휴대폰** |
+| Render 릴레이 | HTTP 200 · `ok:true` · **version 없음(예전 빌드)** — 재배포 필요 |
+
+증빙 사진: `live-presenter.png`, `live-audience.png`, `live-v2-board.png`,
+`live-v3-highlight.png`, `live-v3-highlight-phone.png`, `live-v3-intro-phone.png`.
 
 ## 7. 파일
 

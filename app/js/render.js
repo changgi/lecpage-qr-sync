@@ -149,7 +149,7 @@ function quizSlide(slide) {
   const options = (slide.quiz?.options || [])
     .map(
       (opt, i) =>
-        `<li data-spot="${i + 1}"><span>${String.fromCharCode(65 + i)}</span>${escapeHtml(opt)}</li>`
+        `<li data-spot="${i + 1}"><span class="quiz-key">${String.fromCharCode(65 + i)}</span>${escapeHtml(opt)}</li>`
     )
     .join('');
   wrap.innerHTML = `
@@ -187,11 +187,14 @@ export function spotTargets(root) {
   return root ? [...root.querySelectorAll('[data-spot]')] : [];
 }
 
-/** 발표자가 클릭한 요소의 번호와 짧은 이름. */
+/** 발표者が 클릭한 요소의 번호와 짧은 이름. */
 export function spotFromEvent(event) {
   const el = event.target?.closest?.('[data-spot]');
   if (!el) return null;
-  const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+  // 퀴즈 선택지의 A·B 표시는 이름에 넣지 않는다(청중 화면에서도 같은 규칙).
+  const clone = el.cloneNode(true);
+  clone.querySelectorAll?.('.quiz-key').forEach((node) => node.remove());
+  const text = (clone.textContent || '').replace(/\s+/g, ' ').trim();
   return {
     index: Number(el.dataset.spot),
     label: text.length > 46 ? `${text.slice(0, 46)}…` : text,

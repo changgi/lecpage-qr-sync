@@ -347,7 +347,12 @@ def main():
             late = late_ctx.new_page()
             late.goto(join_url)
             late.wait_for_selector(".aud-slide .slide-pdf, .aud-slide .slide-outline", timeout=60000)
-            late.wait_for_timeout(800)
+            try:
+                late.wait_for_function(
+                    "() => document.querySelector('#pagePill').textContent.trim().startsWith('2')", timeout=8000
+                )
+            except Exception:
+                pass
             late_pill = late.inner_text("#pagePill")
             check(f"늦게 접속한 청중도 현재 장부터({late_pill})", late_pill.startswith("2"), late_pill)
 

@@ -116,19 +116,28 @@ with sync_playwright() as p:
         archive = _p.Path(dl2.value.path()).read_text(encoding="utf-8")
         check("배포판 아카이브 HTML 다운로드", "lecpage-export" in archive and "href=\"http" not in archive)
 
-        # v3 — 하이라이트는 릴레이 3.0 이상이어야 청중에게 간다
+        # v3 — 하이라이트: 릴레이가 3.0 이상이면 정식 `spot`, 아니면 공지 통로 호환 신호로 간다
         rv = relay_version()
-        if rv and int(str(rv).split(".")[0]) >= 3:
-            page.keyboard.press("p")
-            page.wait_for_timeout(300)
-            page.click('#stage [data-spot="1"]')
-            phone.wait_for_function(
-                "() => document.querySelectorAll('.aud-slide [data-spot].is-spot').length === 1", timeout=12000
-            )
-            check("배포판 발표자 하이라이트 → 청중 화면", phone.is_visible("#spotNote"))
-            page.screenshot(path=str(SHOTS / "live-v3-highlight.png"))
-        else:
-            print(f"  · 릴레이가 v{rv} — 하이라이트 전파 검사는 SKIP (릴레이 v3 재배포 뒤 자동 검사)")
+        page.keyboard.press("p")
+        page.wait_for_timeout(300)
+        page.locator("#stage [data-spot]").first.click()
+        phone.wait_for_function(
+            "() => document.querySelectorAll('.aud-slide [data-spot].is-spot').length === 1", timeout=12000
+        )
+        via = "정식 spot" if rv and int(str(rv).split(".")[0]) >= 3 else f"옛 릴레이(v{rv}) 호환 경로"
+        check(f"배포판 발표자 하이라이트 → 청중 화면 ({via})", phone.is_visible("#spotNote"))
+        page.screenshot(path=str(SHOTS / "live-v3-highlight.png"))
+        phone.screenshot(path=str(SHOTS / "live-v3-highlight-phone.png"))
+        page.keyboard.press("p")
+
+        # v3 — 인트로도 청중 휴대폰에 뜨는가(같은 호환 경로 포함)
+        page.click("#introBtn")
+        page.wait_for_selector(".intro-overlay", timeout=8000)
+        phone.wait_for_selector(".intro-overlay", timeout=12000)
+        check("배포판 인트로가 청중 휴대폰에도 뜬다", phone.is_visible(".intro-overlay"))
+        page.wait_for_timeout(800)
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".intro-overlay", state="detached", timeout=15000)
     else:
         print("  · 배포판은 아직 v2 미만 — 라이브 보드·인트로·리포트 검사는 SKIP")
 

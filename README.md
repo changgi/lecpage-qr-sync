@@ -73,7 +73,10 @@ npm start            # http://localhost:8787, 같은 Wi-Fi는 http://192.168.x.x
 | 내보내기 | 교재만 | **아카이브 HTML** — 교재 + 세션 기록, 바깥 요청 **0건** |
 | 인트로 | 카운트다운 | **kinetic_opening 5비트**(플래시·배지·룰·슬램·패널·카드·와이프) |
 | 릴레이 | 2.0 | **3.0** (`spot` 상태 동기화) |
-| 테스트 | 104 | **138** (25+8+16+13+12 · E2E 64 · 정적 12) |
+| 테스트 | 104 | **175** (25+8+16+13+12+8 단위 · E2E 64 · 정적 12 · 라이브 17) |
+
+> 공개 릴레이가 예전 빌드여도 짚기·인트로가 청중에게 가도록 **공지 통로 호환 신호**(`app/js/compat.js`)를 넣었다.
+> 릴레이를 v3로 재배포하면 정식 `spot`·`intro` 경로로 자동 전환된다.
 
 ![발표자 하이라이트 — 청중 화면에 같은 줄 강조](docs/screenshots/21-audience-highlight.png)
 
@@ -132,6 +135,7 @@ node tests/parsers.test.mjs    #  8/8  — HWP 복합파일/압축/한글 텍스
 node tests/structure.test.mjs  # 16/16 — 서식 문서 스마트 병합(8~15장)·데이터 보존·분량 옵션
 node tests/report.test.mjs     # 13/13 — 리포트 MD/HTML·키워드·이스케이프
 node tests/export.test.mjs     # 12/12 — 아카이브 HTML: 바깥 참조 0·기록·퀴즈 막대
+node tests/compat.test.mjs     #  8/8  — 옛 릴레이 호환 신호(짚기·인트로)
 python3 tests/e2e.py           # 64/64 — 실제 브라우저 두 대: 변환 5형식 + 동기화 + 보드·인트로·퀴즈 그래프·하이라이트·아카이브·390px
 python3 tests/static_e2e.py    # 12/12 — 정적 앱(다른 출처) + 별도 릴레이(배포 구조 그대로)
 python3 tests/live_e2e.py      # 배포된 공개 주소(Pages+Render)로 같은 검증

@@ -151,7 +151,9 @@ function applyCompatSpot(compat) {
   }
   const same = state.spot && state.spot.page === compat.page && state.spot.index === compat.index;
   const el = compat.page === state.page ? stage.querySelector(`[data-spot="${compat.index}"]`) : null;
-  const fallbackLabel = (el?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 46);
+  const clone = el ? el.cloneNode(true) : null;
+  clone?.querySelectorAll?.('.quiz-key').forEach((node) => node.remove());
+  const fallbackLabel = (clone?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 46);
   state.spot = {
     page: compat.page,
     index: compat.index,

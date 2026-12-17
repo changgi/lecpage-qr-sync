@@ -8,7 +8,9 @@
     "start": "node server/server.mjs",
     "start:lan": "node server/server.mjs --port 8787",
     "test": "node tests/relay.test.mjs && node tests/parsers.test.mjs && node tests/structure.test.mjs && node tests/report.test.mjs && node tests/export.test.mjs && node tests/compat.test.mjs",
-    "test:e2e": "python3 tests/e2e.py"
+    "test:e2e": "python3 tests/e2e.py",
+    "e2e": "python3 scripts/e2e_gate.py --json reports/e2e.json",
+    "relay:roundtrip": "python3 tests/relay_roundtrip.py"
   },
   "dependencies": {
     "jszip": "^3.10.1",

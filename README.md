@@ -14,6 +14,9 @@ PDF · PPTX · DOCX · 한글(HWP/HWPX) 교재를 끌어다 놓으면 **참여�
 
 ![발표자 화면](docs/screenshots/presenter-live.png)
 
+**누가 왜 쓰나** — 강의하며 교재를 나눠 주고 "몇 장 봐 주세요"를 반복하는 대신, 발표자 화면 하나로 **청중 화면을 같이 넘깁니다**.
+**성분(어떻게 쟀나)** 은 아래 「검증」 절에 게이트·실측 수치·재현 명령과 함께 모았습니다.
+
 ## 무엇이 되나
 
 | 기능 | 내용 |
@@ -159,6 +162,25 @@ python3 scripts/gate_selftest.py            # 게이트 자기시험 — 결함�
 
 E2E는 발표자(1440×900)와 청중(390×844, 모바일) 컨텍스트를 따로 띄워
 **페이지 이동·반응·체크·질문·퀴즈 그래프·하이라이트·자유 열람·QR 확대·새로고침 복원·아카이브 오프라인 열기**를 실제로 확인합니다.
+
+### 성분 — 이 숫자는 어떻게 쟀나
+
+| 성분 | 지금 값 | 재는 것 | 명령 |
+|---|---|---|---|
+| 여섯 suite | **6/6** (relay 25 · parsers 2(+6 건너뜀) · structure 16 · report 13 · export 12 · compat 8) | 동기화·병합·리포트·내보내기·옛 릴레이 호환 | `npm test` |
+| 수치 재측정 | 판 **3.0.0** · 형식 6 · 관문 **17** · suite 6 | `package.json`·코드에서 다시 센다 | `node scripts/measure-facts.mjs` |
+| 게이트 자기시험 | **4/4** | 제목 줄 판정·샘플 없는 파서·릴레이 초록을 일부러 깨서 멈추는가 | `python3 scripts/gate_selftest.py` |
+| 문서–코드 수치 동기화 | **어긋남 0** | 판·관문·형식 표기가 코드와 어긋나면 실패 | `python3 scripts/verify_doc_sync.py --gate` |
+| **E2E 배포 관문** | **3/3** | 서버 기동 → 덱 → `goto` → **청중에게 SSE로 도착** · Pages 앱 HTTP 200 · Render 릴레이 생존 | `python3 scripts/e2e_gate.py` |
+| 브라우저 E2E | 64/64 · 12/12 · 배포 주소 왕복 | Playwright 두 대(발표자·청중) | `python3 tests/e2e.py` · `tests/static_e2e.py` · `tests/live_e2e.py` |
+
+```bash
+python3 tests/relay_roundtrip.py   # 브라우저 없이 HTTP·SSE 만으로 발표자→청중 한 바퀴(6검사)
+python3 scripts/e2e_gate.py        # 그 왕복 + 배포 주소를 관문으로
+```
+
+E2E 관문은 네트워크가 없으면 배포 주소 check 를 **건너뜀**으로 남깁니다(통과로 세지 않음 — `--strict` 면 실패).
+실패·건너뜀은 `--issue reports/issues` 로 이슈 초안이 됩니다.
 
 ## 개인정보
 

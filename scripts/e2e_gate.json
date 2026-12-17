@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "_note": "E2E 배포 관문 — 실제 릴레이 왕복(발표자 → 청중)과 배포 주소. 스크립트는 ai-dev-toolkit skills/deploy-e2e-gate 의 것을 저장소 안에 복사해 두었다. 요구가 없으면 '건너뜀'으로 남고 통과로 세지 않는다(대상이 죽은 것은 실패).",
+  "name": "lecpage-qr-sync",
+  "root": "..",
+  "timeout": 180,
+  "issue": {
+    "repo": "changgi/lecpage-qr-sync",
+    "labels": ["gate", "e2e"]
+  },
+  "checks": [
+    {
+      "id": "relay-roundtrip",
+      "kind": "cli",
+      "why": "발표자가 장을 넘기면 청중 화면이 따라오는가 (서버 기동 → 덱 → goto → SSE 수신)",
+      "command": "{py} tests/relay_roundtrip.py",
+      "requires": ["command:node"],
+      "expect": { "exit": 0, "output_has": ["청중 화면이 2장으로 따라온다", "왕복 결과: 통과"], "max_seconds": 120 }
+    },
+    {
+      "id": "live-app",
+      "kind": "http",
+      "why": "배포된 발표자 앱이 실제로 열리는가 (GitHub Pages)",
+      "url": "https://changgi.github.io/lecpage-qr-sync/app/",
+      "requires": ["network"],
+      "expect": { "status": 200, "contains": ["<html"], "min_bytes": 3000, "max_seconds": 25 }
+    },
+    {
+      "id": "live-relay",
+      "kind": "http",
+      "why": "배포된 릴레이가 살아 있는가 (Render — 잠들어 있으면 20~60초에 깨어난다)",
+      "url": "https://lecpage-relay.onrender.com/api/health",
+      "requires": ["network"],
+      "expect": { "status": 200, "json": { "path": "service", "equals": "lecpage-relay" }, "max_seconds": 70 }
+    }
+  ]
+}

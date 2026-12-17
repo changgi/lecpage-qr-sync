@@ -129,9 +129,9 @@ tests/               릴레이 프로토콜 · 파서 · 브라우저 E2E(두 �
 ## 검증
 
 ```bash
-npm test                       # 아래 다섯 스위트를 한 번에
+npm test                       # 아래 여섯 스위트를 한 번에
 node tests/relay.test.mjs      # 25/25 — 동기화·반응·질문·소감·퀴즈 집계·spot(하이라이트)·권한·SSE·늦은 접속
-node tests/parsers.test.mjs    #  8/8  — HWP 복합파일/압축/한글 텍스트/구조화
+node tests/parsers.test.mjs    #  8/8(샘플 있을 때) — HWP 복합파일/압축/한글 텍스트/구조화 · 샘플 없으면 2/2 · 건너뜀 6
 node tests/structure.test.mjs  # 16/16 — 서식 문서 스마트 병합(8~15장)·데이터 보존·분량 옵션
 node tests/report.test.mjs     # 13/13 — 리포트 MD/HTML·키워드·이스케이프
 node tests/export.test.mjs     # 12/12 — 아카이브 HTML: 바깥 참조 0·기록·퀴즈 막대
@@ -140,6 +140,22 @@ python3 tests/e2e.py           # 64/64 — 실제 브라우저 두 대: 변환 5
 python3 tests/static_e2e.py    # 12/12 — 정적 앱(다른 출처) + 별도 릴레이(배포 구조 그대로)
 python3 tests/live_e2e.py      # 배포된 공개 주소(Pages+Render)로 같은 검증
 ```
+
+`samples/` 는 `.gitignore` 대상이라 **클론 직후에는 파서 시험의 HWP 검사 6개가 건너뜁니다.** 예전에는 그 상태에서
+시험이 예외로 죽어 `npm test` 전체가 빨강이었습니다. 지금은 건너뛴 수를 함께 보고하고(통과로 세지 않음) 나머지
+검사는 그대로 돕니다. 교재 샘플을 만들려면 `tests/make_samples.py` + HWP 샘플 파일이 필요합니다.
+
+### 게이트 자기시험 · 문서–코드 수치 동기화
+
+```bash
+node scripts/measure-facts.mjs              # 판 3.0.0 · 형식 6 · 관문 17 · 시험 suite 6 (코드에서 다시 잼)
+python3 scripts/verify_doc_sync.py --gate   # 문서 수치 ↔ 코드 실물 대조 (지난 관문 수·판 표기가 남으면 실패)
+python3 scripts/gate_selftest.py            # 게이트 자기시험 — 결함을 넣어 실제로 멈추는지(4케이스)
+```
+
+`gate_selftest.py` 가 넣어 보는 결함: 제목 줄 판정(□ → h2)을 무너뜨리면 구조화 시험이 실패 · 샘플이 없어도
+파서 시험이 죽지 않고 «건너뜀»을 보고 · 릴레이 시험 25/25 는 그대로 초록(초록이 «늘 초록»이 아님을 보이는 짝).
+결함을 넣은 파일은 원본 바이트로 되돌리고 sha256·`git status` 로 확인합니다.
 
 E2E는 발표자(1440×900)와 청중(390×844, 모바일) 컨텍스트를 따로 띄워
 **페이지 이동·반응·체크·질문·퀴즈 그래프·하이라이트·자유 열람·QR 확대·새로고침 복원·아카이브 오프라인 열기**를 실제로 확인합니다.

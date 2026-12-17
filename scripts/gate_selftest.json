@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "_note": "게이트 결함 주입 자기시험 스펙. '결함이 있을 때 빨강 / 없을 때 초록'을 한 쌍으로 둔다. 실행: python3 scripts/gate_selftest.py (scripts/ 기준 ../ 가 저장소 뿌리).",
+  "root": "..",
+  "timeout": 600,
+  "cases": [
+    {
+      "id": "clean-structure",
+      "why": "망가뜨리지 않은 상태에서 구조화 시험이 초록인가",
+      "mutations": [],
+      "gate": "node tests/structure.test.mjs",
+      "expect": { "exit": "zero" }
+    },
+    {
+      "id": "heading-classification-broken",
+      "why": "제목 줄 판정(□ → h2)이 무너지면 구조화 시험이 0이 아닌 코드로 멈추는가",
+      "mutations": [
+        { "file": "app/js/parsers/structure.js", "find": "return { kind: level === 1 ? 'h1' : 'h2', text: body.length ? body : text, strong };", "replace": "return { kind: 'body', text: body.length ? body : text, strong };" }
+      ],
+      "gate": "node tests/structure.test.mjs",
+      "expect": { "exit": "nonzero" }
+    },
+    {
+      "id": "parsers-skip-reported",
+      "why": "샘플(samples/sample.hwp, .gitignore 대상)이 없어도 파서 시험이 죽지 않고 «건너뜀»을 분명히 보고하는가 — 건너뜀을 통과로 위장하지 않는다",
+      "mutations": [],
+      "gate": "node tests/parsers.test.mjs",
+      "expect": { "exit": "zero", "output_has": ["건너뜀"] }
+    },
+    {
+      "id": "relay-clean",
+      "why": "릴레이 프로토콜 시험(서버 기동·동기화)이 초록인가 — 위 케이스들이 초록인 것이 '늘 초록'이 아님을 보이는 짝",
+      "mutations": [],
+      "gate": "node tests/relay.test.mjs",
+      "expect": { "exit": "zero", "output_has": ["25/25"] }
+    }
+  ]
+}

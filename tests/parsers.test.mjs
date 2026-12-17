@@ -1,6 +1,6 @@
 // parsers.test.mjs — Node에서 검증 가능한 파서(한글 HWP 바이너리·문단 구조화) 테스트.
 // 실행: node tests/parsers.test.mjs
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { parseHwp } from '../app/js/parsers/hwp.js';
 import { CompoundFile } from '../app/js/parsers/cfb.js';
@@ -18,29 +18,38 @@ async function check(name, fn) {
   }
 }
 
+// samples/ 는 .gitignore 대상이라 클론 직후에는 교재 샘플이 없다. 없으면 «죽는» 대신 건너뛰고,
+// 건너뛴 수를 분명히 보고한다(건너뜀을 통과로 세지 않는다). 샘플을 만들려면 tests/make_samples.py.
 const hwpPath = new URL('../samples/sample.hwp', import.meta.url);
-const buffer = readFileSync(hwpPath);
-const arrayBuffer = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+const hasHwp = existsSync(hwpPath);
+const SAMPLE_CHECKS = 6;
+if (!hasHwp) {
+  console.log('※ samples/sample.hwp 없음 — HWP 바이너리 검사 6개를 건너뜁니다(samples/ 는 .gitignore 대상).');
+}
 
-await check('HWP 복합 파일(CFB) 안의 스트림을 읽는다', () => {
+if (hasHwp) await check('HWP 복합 파일(CFB) 안의 스트림을 읽는다', () => {
   const cfb = new CompoundFile(arrayBuffer);
   const names = cfb.list().join(' ');
   assert.match(names, /FileHeader/);
   assert.match(names, /Section0/);
 });
 
-const parsed = await parseHwp(arrayBuffer);
 
-await check('HWP 5.0 FileHeader · 버전 확인', () => {
+const arrayBuffer = hasHwp
+  ? (() => { const b = readFileSync(hwpPath); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); })()
+  : null;
+const parsed = hasHwp ? await parseHwp(arrayBuffer) : null;
+
+if (hasHwp) await check('HWP 5.0 FileHeader · 버전 확인', () => {
   assert.match(parsed.meta.version, /^5\./);
   assert.equal(parsed.meta.compressed, true);
 });
 
-await check('HWP 본문 문단을 추출한다(압축 해제 포함)', () => {
+if (hasHwp) await check('HWP 본문 문단을 추출한다(압축 해제 포함)', () => {
   assert.ok(parsed.paragraphs.length > 30, `문단 수가 너무 적음: ${parsed.paragraphs.length}`);
 });
 
-await check('HWP 한글 텍스트가 깨지지 않는다', () => {
+if (hasHwp) await check('HWP 한글 텍스트가 깨지지 않는다', () => {
   const joined = parsed.paragraphs.map((p) => p.text).join('\n');
   assert.match(joined, /기록평가정책/);
   assert.match(joined, /행정정보데이터세트/);
@@ -49,15 +58,15 @@ await check('HWP 한글 텍스트가 깨지지 않는다', () => {
   assert.ok(koreanRatio > 0.5, `한글 비중이 낮음: ${(koreanRatio * 100).toFixed(0)}%`);
 });
 
-await check('HWP 제어문자(문단 나누기) 처리로 줄이 살아 있다', () => {
+if (hasHwp) await check('HWP 제어문자(문단 나누기) 처리로 줄이 살아 있다', () => {
   const multi = parsed.paragraphs.filter((p) => p.text.includes('\n'));
   assert.ok(multi.length >= 0);
   assert.ok(parsed.paragraphs.every((p) => !p.text.includes('\u0000')));
 });
 
-const slides = paragraphsToSlides(parsed.paragraphs, { title: '공공기록관리 혁신과제' });
+const slides = hasHwp ? paragraphsToSlides(parsed.paragraphs, { title: '공공기록관리 혁신과제' }) : [];
 
-await check('HWP 문단 → 슬라이드 구조화', () => {
+if (hasHwp) await check('HWP 문단 → 슬라이드 구조화', () => {
   assert.ok(slides.length >= 3, `슬라이드 수 ${slides.length}`);
   assert.equal(slides[0].kind, 'cover');
   assert.ok(slides.slice(1).every((s) => s.bullets.length <= 8));
@@ -78,5 +87,7 @@ await check('긴 문서도 장 수가 폭주하지 않는다', () => {
 
 console.log('\n파서·구조화 테스트');
 for (const line of results) console.log('  ' + line);
-console.log(`\n${results.length - failures}/${results.length} 통과`);
+// 샘플 없이 건너뛴 검사 수(CFB·FileHeader·문단·한글·제어문자·슬라이드 = 6)
+const tail = hasHwp ? '' : ' · 건너뜀 6(샘플 없음)';
+console.log(`\n${results.length - failures}/${results.length} 통과${tail}`);
 process.exitCode = failures ? 1 : 0;

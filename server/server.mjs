@@ -4,6 +4,7 @@
 // Serves ../app at /, and the relay at /ws and /api/*.
 
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -53,6 +54,7 @@ function newRoom(code) {
     checks: new Map(), // slideId -> Set(clientId)
     quiz: new Map(), // slideId -> Map(choice -> count)
     clients: new Set(),
+    presenterKey: null, // 발표자 열쇠(메모리에만) — lib: claimPresenter
     updatedAt: Date.now(),
   };
 }
@@ -69,6 +71,49 @@ function getRoom(code) {
 function normalizeCode(code) {
   if (!code) return null;
   return String(code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
+}
+
+// ---------------------------------------------------------------- presenter claim
+// 발표자 역할은 지금까지 접속 주소의 role=presenter 하나로 정해졌다 — 강의 중인 방에
+// 누구든 발표자로 붙어 장을 넘기거나 퀴즈를 초기화할 수 있었다(무인증 상태 변경).
+// 방마다 발표자 열쇠(32 hex)를 두고, 발표 중에는 그 열쇠를 가진 연결만 발표자가 된다.
+// 발표자가 아무도 접속해 있지 않을 때는 새 연결이 열쇠를 새로 받는다(강의 재개·기기 교체 대비).
+// 열쇠는 디스크(rooms.json)에 남기지 않고 메모리에만 둔다.
+function newPresenterKey() {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+function livePresenters(room) {
+  let n = 0;
+  for (const client of room.clients) if (client.role === 'presenter') n++;
+  return n;
+}
+
+function sameKey(a, b) {
+  if (!a || !b) return false;
+  const ab = Buffer.from(String(a));
+  const bb = Buffer.from(String(b));
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
+
+/** 발표자 자격 확인 — 열쇠가 맞으면 통과, 발표자가 없으면 새 열쇠를 발급. 실패면 null. */
+function claimPresenter(room, key) {
+  if (room.presenterKey && sameKey(key, room.presenterKey)) return room.presenterKey;
+  if (livePresenters(room) === 0) {
+    room.presenterKey = newPresenterKey();
+    return room.presenterKey;
+  }
+  return null;
+}
+
+/** 발표 중인 방에서 발표자 동작을 하려면 열쇠가 맞아야 한다. */
+function presenterAllowed(room, key) {
+  if (livePresenters(room) === 0) return true; // 아무도 발표 중이 아니면 기존 동작 유지
+  return sameKey(key, room.presenterKey);
+}
+
+function presenterKeyOf(req, fallback = '') {
+  return req.headers['x-presenter-key'] || fallback || '';
 }
 
 function persist() {
@@ -287,7 +332,7 @@ function applyEvent(room, msg, client) {
       const text = String(msg.text || '').trim().slice(0, 400);
       if (!text) return;
       const question = {
-        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        id: `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`,
         text,
         name: String(msg.name || '익명').slice(0, 24),
         ts: Date.now(),
@@ -341,7 +386,7 @@ function applyEvent(room, msg, client) {
 function attachClient(room, client) {
   room.clients.add(client);
   client.role = client.role || 'audience';
-  client.id = client.id || Math.random().toString(36).slice(2, 10);
+  client.id = client.id || crypto.randomUUID();
   sendTo(client, JSON.stringify(roomSnapshot(room)));
   sendTo(client, JSON.stringify(totals(room)));
   sendTo(client, JSON.stringify({ t: 'questions', questions: room.questions }));
@@ -398,6 +443,11 @@ const server = http.createServer(async (req, res) => {
           json(res, 400, { ok: false, error: 'invalid-deck' });
           return;
         }
+        // 발표 중인 방의 교재는 발표자 열쇠가 있어야 바꾼다(남의 강의 교재 갈아치우기 방지)
+        if (!presenterAllowed(room, presenterKeyOf(req, body.key))) {
+          json(res, 403, { ok: false, error: 'presenter-required' });
+          return;
+        }
         room.deck = body.deck;
         room.deckRev++;
         if (body.resetState) {
@@ -442,8 +492,11 @@ const server = http.createServer(async (req, res) => {
       'X-Accel-Buffering': 'no',
     });
     res.write('retry: 2000\n\n');
-    const client = { kind: 'sse', res, role, id: url.searchParams.get('sid') || Math.random().toString(36).slice(2, 10) };
+    const sseKey = role === 'presenter' ? claimPresenter(room, url.searchParams.get('key')) : null;
+    const client = { kind: 'sse', res, role: sseKey ? 'presenter' : 'audience', id: url.searchParams.get('sid') || crypto.randomUUID() };
+    if (sseKey) client.presenterKey = sseKey;
     attachClient(room, client);
+    if (sseKey) sendTo(client, JSON.stringify({ t: 'presenter-key', key: sseKey, room: room.code }));
     const keepAlive = setInterval(() => res.write(': keep-alive\n\n'), 15000);
     req.on('close', () => {
       clearInterval(keepAlive);
@@ -457,7 +510,14 @@ const server = http.createServer(async (req, res) => {
     const room = getRoom(emitMatch[1]);
     try {
       const msg = JSON.parse(await readBody(req, 256 * 1024));
-      const client = { kind: 'http', role: msg.role === 'presenter' ? 'presenter' : 'audience', id: msg.from || 'http' };
+      // role:'presenter' 를 스스로 적어 보내는 것만으로 발표자가 되지 못하게 한다 —
+      // 발표 중인 방이면 발표자 열쇠(X-Presenter-Key)가 맞아야 발표자 동작이 먹는다.
+      let role = 'audience';
+      if (msg.role === 'presenter') {
+        const key = presenterKeyOf(req, msg.key);
+        if (sameKey(key, room.presenterKey) || presenterAllowed(room, key)) role = 'presenter';
+      }
+      const client = { kind: 'http', role, id: String(msg.from || 'http').slice(0, 40) };
       applyEvent(room, msg, client);
       json(res, 200, { ok: true });
     } catch (err) {
@@ -512,8 +572,11 @@ wss.on('connection', (ws, req) => {
     return;
   }
   const room = getRoom(code);
-  const client = { kind: 'ws', ws, role, id: Math.random().toString(36).slice(2, 10) };
+  const claimedKey = role === 'presenter' ? claimPresenter(room, url.searchParams.get('key')) : null;
+  const client = { kind: 'ws', ws, role: claimedKey ? 'presenter' : 'audience', id: crypto.randomUUID() };
+  if (claimedKey) client.presenterKey = claimedKey;
   attachClient(room, client);
+  if (claimedKey) sendTo(client, JSON.stringify({ t: 'presenter-key', key: claimedKey, room: room.code }));
 
   ws.on('message', (raw) => {
     let msg;
@@ -527,7 +590,7 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (msg.t === 'join') {
-      if (msg.role === 'presenter') client.role = 'presenter';
+      // 역할 승격은 접속 시 열쇠 확인(claimPresenter)에서만 일어난다 — join 의 role 은 이름표일 뿐이다.
       if (msg.name) client.name = String(msg.name).slice(0, 24);
       sendTo(client, JSON.stringify(roomSnapshot(room)));
       broadcast(room, roomSnapshot(room));

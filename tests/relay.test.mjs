@@ -72,6 +72,13 @@ try {
   const audience = await connect('T1EST', 'audience');
   await sleep(250);
 
+  // 발표자 열쇠 — 발표 중인 방의 발표자 동작·교재 교체에 필요하다
+  const keyMsg = await waitFor(presenter.inbox, (m) => m.t === 'presenter-key');
+  const PKEY = keyMsg?.key || '';
+  check('발표자 열쇠가 발급된다(32 hex)', () => {
+    assert.match(PKEY, /^[0-9a-f]{32}$/);
+  });
+
   const helloState = await waitFor(audience.inbox, (m) => m.t === 'state');
   check('청중이 접속하면 현재 상태를 받는다', () => assert.equal(helloState?.page, 0));
 
@@ -195,11 +202,31 @@ try {
     assert.notEqual(last.page, 7);
   });
 
+  // --- 발표자 자리 가로채기: 진행 중인 방에 다른 연결이 role=presenter 로 붙어도 발표자가 되지 못한다
+  const intruder = await connect('T1EST', 'presenter');
+  await sleep(250);
+  const intruderKey = intruder.inbox.find((m) => m.t === 'presenter-key');
+  check('발표 중에는 새 presenter 연결에 열쇠를 주지 않는다', () => assert.equal(intruderKey, undefined));
+  intruder.send({ t: 'goto', page: 9 });
+  await sleep(300);
+  const stillPage = [...audience.inbox].reverse().find((m) => m.t === 'state');
+  check('가로챈 presenter 연결의 goto 는 무시된다', () => assert.notEqual(stillPage.page, 9));
+  intruder.ws.close();
+
   // --- deck storage over HTTP
   const deck = { title: '테스트 강의', slides: [{ id: 's1', title: '표지' }, { id: 's2', title: '둘째' }] };
-  const post = await fetch(`${BASE}/api/rooms/T1EST/deck`, {
+
+  // 발표 중인 방에서 열쇠 없이 교재를 바꾸면 403 (남의 강의 교재 갈아치우기 차단)
+  const withoutKey = await fetch(`${BASE}/api/rooms/T1EST/deck`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deck: { ...deck, title: '가로채기 시도' } }),
+  });
+  check('발표 중에는 열쇠 없는 교재 교체가 거부된다(403)', () => assert.equal(withoutKey.status, 403));
+
+  const post = await fetch(`${BASE}/api/rooms/T1EST/deck`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Presenter-Key': PKEY },
     body: JSON.stringify({ deck }),
   }).then((r) => r.json());
   check('교재 업로드 → deckRev 증가', () => assert.equal(post.ok, true) && assert.ok(post.deckRev >= 1));

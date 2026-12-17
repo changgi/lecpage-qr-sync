@@ -163,9 +163,15 @@ async function openPresenter() {
 
   if (relay) {
     try {
+      let pkey = '';
+      try {
+        pkey = localStorage.getItem(`lecpage.pkey.${room}`) || '';
+      } catch (err) {
+        pkey = '';
+      }
       const res = await fetch(`${relay}/api/rooms/${room}/deck`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(pkey ? { 'X-Presenter-Key': pkey } : {}) },
         body: JSON.stringify({ deck: state.deck }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

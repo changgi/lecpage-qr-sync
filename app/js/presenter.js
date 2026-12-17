@@ -525,9 +525,15 @@ function openQrOverlay() {
 async function publishDeck() {
   if (!relay || !state.deck) return;
   try {
+    let pkey = '';
+    try {
+      pkey = localStorage.getItem(`lecpage.pkey.${roomCode}`) || '';
+    } catch (err) {
+      pkey = '';
+    }
     await fetch(`${relay}/api/rooms/${roomCode}/deck`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(pkey ? { 'X-Presenter-Key': pkey } : {}) },
       body: JSON.stringify({ deck: state.deck }),
     });
   } catch {

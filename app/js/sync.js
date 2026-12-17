@@ -5,6 +5,19 @@
 const RECONNECT_BASE = 800;
 const HEARTBEAT_MS = 20000;
 
+// 예측 가능한 Math.random() 대신 암호학적 난수. 세션 id 는 청중 식별(체크 집계)에 쓰여
+// 남이 값을 맞히면 다른 사람인 척할 수 있었다(getRandomValues 는 http LAN 에서도 동작).
+function randomId(bytes = 12) {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  if (c && typeof c.getRandomValues === 'function') {
+    const buf = new Uint8Array(bytes);
+    c.getRandomValues(buf);
+    return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  throw new Error('보안 난수(crypto)를 사용할 수 없습니다');
+}
+
 export function resolveRelay(explicit) {
   if (explicit) return explicit.replace(/\/$/, '');
   const params = new URLSearchParams(location.search);
@@ -40,7 +53,9 @@ export class Sync {
     if (!this.relay) return null;
     const url = new URL(this.relay, location.origin);
     const proto = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${url.host}/ws?room=${encodeURIComponent(this.room)}&role=${this.role}`;
+    const key = this.role === 'presenter' ? this.presenterKey : '';
+    const keyParam = key ? `&key=${encodeURIComponent(key)}` : '';
+    return `${proto}//${url.host}/ws?room=${encodeURIComponent(this.room)}&role=${this.role}${keyParam}`;
   }
 
   start() {
@@ -113,6 +128,10 @@ export class Sync {
 
   handle(msg, via) {
     if (!msg || typeof msg !== 'object') return;
+    if (msg.t === 'presenter-key') {
+      this.presenterKey = msg.key; // 서버가 발급한 발표자 열쇠 — 다시 붙을 때 함께 보낸다
+      return;
+    }
     if (msg.id && this.seen.has(msg.id)) return;
     if (msg.id) {
       this.seen.add(msg.id);
@@ -123,16 +142,43 @@ export class Sync {
     this.onMessage(msg, via);
   }
 
+  get presenterKey() {
+    try {
+      return localStorage.getItem(`lecpage.pkey.${this.room}`) || '';
+    } catch (err) {
+      return '';
+    }
+  }
+
+  set presenterKey(key) {
+    if (!key) return;
+    try {
+      localStorage.setItem(`lecpage.pkey.${this.room}`, key);
+    } catch (err) {
+      /* 저장 못 해도 이번 연결은 유지 */
+    }
+  }
+
   get sid() {
     if (!this._sid) {
-      this._sid = sessionStorage.getItem('lecpage.sid') || Math.random().toString(36).slice(2, 10);
-      sessionStorage.setItem('lecpage.sid', this._sid);
+      let saved = null;
+      try {
+        saved = sessionStorage.getItem('lecpage.sid');
+      } catch (err) {
+        saved = null;
+      }
+      this._sid = saved || randomId();
+      try {
+        sessionStorage.setItem('lecpage.sid', this._sid);
+      } catch (err) {
+        /* 저장 못 하면 이번 페이지만 유지 */
+      }
     }
     return this._sid;
   }
 
   send(msg, { local = true } = {}) {
-    const payload = { ...msg, id: `${this.sid}-${Math.random().toString(36).slice(2, 8)}`, from: this.sid, ts: Date.now() };
+    const payload = { ...msg, id: `${this.sid}-${randomId(6)}`, from: this.sid, ts: Date.now() };
     const json = JSON.stringify(payload);
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(json);
     if (local && this.channel) {
@@ -165,9 +211,10 @@ export class Sync {
 
   async publishDeck(deck) {
     if (!this.relay) return { ok: false, reason: 'no-relay' };
+    const key = this.presenterKey;
     const res = await fetch(`${this.relay}/api/rooms/${encodeURIComponent(this.room)}/deck`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(key ? { 'X-Presenter-Key': key } : {}) },
       body: JSON.stringify({ deck }),
     });
     if (!res.ok) return { ok: false, reason: `http-${res.status}` };

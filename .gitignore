@@ -5,3 +5,9 @@ tests/e2e-results.json
 server/data/
 *.log
 .DS_Store
+
+# 관문 보고서 — e2e_gate.py --json 이 만드는 생성물(이슈 초안 포함)
+reports/e2e.json
+reports/issues/
+__pycache__/
+scripts/__pycache__/
